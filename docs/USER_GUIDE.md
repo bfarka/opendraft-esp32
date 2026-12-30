@@ -13,7 +13,7 @@ A practical, human-readable guide to building, developing, flashing, setting up,
 - [Safety First](#safety-first)
 - [Part 1 — Initial Hardware Assembly & Wiring](#part-1--initial-hardware-assembly--wiring)
 - [Part 2 — Developing, Building & Flashing](#part-2--developing-building--flashing)
-- [Part 3 — First-Time Setup & Using `opendraft-esp32`](#part-3--first-time-setup--using-opendraft-esp32) *(Planned)*
+- [Part 3 — First-Time Setup & Using `opendraft-esp32`](#part-3--first-time-setup--using-opendraft-esp32) *(Wi-Fi & WebUI Shell Implemented; Fan/HR Planned)*
 - [Part 4 — Troubleshooting Quick Reference](#part-4--troubleshooting-quick-reference)
 
 ---
@@ -118,16 +118,17 @@ All features are designed and documented in Markdown specs before firmware code 
 | `docs/opendraft-features.md` | Comparison against the Go sister project `opendraft` |
 | `AGENTS.md` | Engineering conventions, embedded C++ guidelines & commit rules |
 | `src/`, `lib/`, `test/` | `ESP32-C6` PlatformIO firmware entrypoint, pure domain modules & `native` Unity tests |
+| `webui/` | Vite + Preact + TypeScript embedded WebUI (gzipped into flash at build time) + mock API dev server |
 | `firmware/xiao-ant-bridge/` | `XIAO nRF52840` Zephyr + clean-room `RadiANT` ANT+ receiver bridge |
-| `Makefile` | Unified entrypoint for formatting, linting, tests, builds & `make check` |
-| `.github/workflows/ci.yml` | PR Quality Guard CI with sticky failure reporting comments |
+| `Makefile` | Unified entrypoint for formatting, linting, tests, builds, `dev-webui` & `make check` |
+| `.github/workflows/ci.yml` | PR Quality Guard CI (`lint`, `webui`, `esp32-c6`, `xiao-nrf52840`) with sticky failure & coverage comments |
 
 ### Local Toolchain Setup (macOS)
 
 Install system tools via Homebrew (keeps Conda/system Python untouched), plus the ARM-only Zephyr SDK `v1.0.1`:
 
 ```bash
-brew install platformio ninja dtc cppcheck gcovr
+brew install platformio ninja dtc cppcheck gcovr node
 # clang-format is also required (brew install clang-format if missing)
 
 # Install minimal ARM-only Zephyr SDK v1.0.1 (~150 MB)
@@ -150,14 +151,16 @@ make setup
 
 | Command | What It Runs |
 | --- | --- |
-| `make format` | Auto-format all C/C++ files with `clang-format` |
-| `make format-check` | Non-modifying formatting check (`--dry-run --Werror`) |
-| `make lint` | `format-check` + `cppcheck` static analysis across both MCUs |
-| `make test` | Host Unity unit tests (`pio test -e native`) with **ASan + UBSan** (and **LSan** on Linux CI) |
-| `make coverage` | Run host Unity tests (`native_coverage`) and generate `gcovr` line & branch coverage report for `lib/` |
-| `make build-esp32` | Build `ESP32-C6-DevKitM-1` firmware (`pioarduino 61.04.00`) → `firmware.bin` |
+| `make format` | Auto-format all C/C++ (`clang-format`) and WebUI (`biome`) files |
+| `make format-check` | Non-modifying formatting check across C/C++ and WebUI |
+| `make lint` | `lint-cpp` (`clang-format`, `cppcheck`, Python script tests) + `lint-webui` (`biome check`, `tsc --noEmit`) |
+| `make dev-webui` | Run the local WebUI dev server (`http://localhost:5173`) with stateful mock ESP32 Wi-Fi API |
+| `make build-webui` | Build `webui/dist/` and emit gzipped `.pio/generated/include/opendraft/webui_assets_gen.h` |
+| `make test` | Host C++ Unity unit tests (`pio test -e native`, **ASan + UBSan**) + WebUI Vitest unit tests |
+| `make coverage` | Run `lib/` (`gcovr`) and `webui/src/` (`vitest` V8) line & branch coverage reports |
+| `make build-esp32` | Build WebUI assets + `ESP32-C6-DevKitM-1` firmware (`pioarduino 61.04.00`) → `firmware.bin` |
 | `make build-xiao` | Build `XIAO nRF52840` Zephyr + `RadiANT` firmware → `zephyr.uf2` (asserts `CONFIG_RADIANT_BACKEND_NRF=y`) |
-| `make build` | Build both MCUs |
+| `make build` | Build both MCUs (+ embedded WebUI) |
 | `make check-updates` | Compare pinned SDKs (`pioarduino`, `zephyr`, `RadiANT`, `zephyr-sdk`) against latest upstream releases |
 | `make check` | **Full quality guard:** `lint` → `test` → `coverage` → `build` |
 
@@ -195,11 +198,11 @@ make check-updates
 Automation keeps versions current without risking broken `main` builds:
 
 - **Weekly per-SDK PRs (`.github/workflows/sdk-updates.yml`):** Runs Mondays at 07:00 UTC (plus manual `workflow_dispatch` with a `dry_run` option). Opens/updates a separate PR (`chore/bump-<sdk>`) for each outdated SDK, tracks `zephyr` to the latest stable patch within `RadiANT`'s compatible minor line (holding back newer minor lines until `RadiANT` supports them), and automatically invokes the reusable quality guard CI (`.github/workflows/ci.yml`) so every update PR gets the full lint, sanitizer, coverage, and dual-MCU build report before you merge.
-- **GitHub Actions updates (`.github/dependabot.yml`):** Dependabot opens weekly PRs for `.github/workflows/*.yml` action versions.
+- **GitHub Actions & WebUI npm updates (`.github/dependabot.yml`):** Dependabot opens weekly PRs for `.github/workflows/*.yml` action versions (`chore(ci)`) and `webui/` npm dependencies (`chore(webui)`).
 
 ### Quality Guards & PR Failure Reporting
 
-Every pull request triggers `.github/workflows/ci.yml` (`lint`, `esp32-c6`, `xiao-nrf52840`, and `pr-report`). On every run it updates a single sticky PR comment summarizing pass/fail status, **`lib/` line & branch test coverage** (with a collapsible per-file `gcovr` table), and collapsible failure log tails whenever any check fails.
+Every pull request triggers `.github/workflows/ci.yml` (`lint`, `webui`, `esp32-c6`, `xiao-nrf52840`, and `pr-report`). On every run it updates a single sticky PR comment summarizing pass/fail status, **`lib/` and `webui/src/` line & branch test coverage** (with collapsible per-file tables), and collapsible failure log tails whenever any check fails.
 
 ### UART Bridge Protocol Summary
 
@@ -227,14 +230,30 @@ Every pull request triggers `.github/workflows/ci.yml` (`lint`, `esp32-c6`, `xia
 
 ---
 
-## Part 3 — First-Time Setup & Using `opendraft-esp32` *(Planned)*
+## Part 3 — First-Time Setup & Using `opendraft-esp32`
 
-> *This section describes the approved target user experience from specs [`001`](features/001-ant-plus-hr-receiver.md)–[`004`](features/004-wifi-config-and-webui.md). Details will be marked implemented and expanded with screenshots once the firmware lands.*
+> *Section 1 (Wi-Fi Provisioning & WebUI Shell) is **Implemented**. Sections 2–4 (ANT+ HR & AC TRIAC Fan Control) describe the planned target behavior from specs [`001`](features/001-ant-plus-hr-receiver.md)–[`003`](features/003-hr-control-loop-and-percentile.md).*
 
-### 1. First Boot & Wi-Fi Setup
+### 1. First Boot & Wi-Fi Setup *(Implemented)*
 
-1. Power on the closed enclosure. On first boot (or if your saved Wi-Fi network is unreachable), the `ESP32-C6` starts a fallback Wi-Fi access point / captive portal so you can enter your home Wi-Fi credentials.
-2. Once connected to your LAN, open **`http://opendraft.local`** in any browser on your phone, tablet, or computer.
+1. **First boot (Standalone AP mode):** On initial boot (no saved Wi-Fi config in NVS namespace `od_wifi`), the `ESP32-C6` starts an **open Wi-Fi Access Point** named **`opendraft`** (`192.168.4.1`). The onboard RGB LED (`GPIO8`) glows steady soft blue.
+2. **Captive Portal / WebUI:** Join `opendraft` from your phone or laptop. Most phones open the setup UI automatically; otherwise browse to **`http://192.168.4.1`**.
+3. **Standalone AP or Join Home Wi-Fi (STA):**
+   - **Standalone AP:** Stay independent from your home router. Optionally customize the AP SSID and set a WPA2 password (8–63 characters).
+   - **Join Existing Wi-Fi:** Tap **Scan Networks**, pick your 2.4 GHz network (or type a hidden SSID), enter the password, and tap **Test & Save Wi-Fi**. The controller tests credentials in **AP+STA mode** while keeping the AP online, then displays the new LAN IP and **`http://<hostname>.local`** link (default `opendraft.local`) before closing the AP ~4 seconds later.
+   - **Automatic Fallback & Recovery:** If a saved home Wi-Fi network is unreachable (20s timeout), the controller falls back to AP mode and retries STA every 60 seconds in the background **only when zero clients are connected to the fallback AP**.
+4. **Hardware Wi-Fi Reset (`BOOT` button / `GPIO9`):** Hold the onboard **`BOOT`** button for **5 seconds** to reset **Wi-Fi settings only** back to the default open `opendraft` AP (preserving future fan/HR/ANT+ NVS namespaces).
+5. **Onboard RGB LED (`GPIO8`) Status Legend:**
+
+| Color / Pattern | Meaning |
+| --- | --- |
+| Steady soft blue | Standalone AP mode (`192.168.4.1`) |
+| Slow blue / amber pulse | Fallback AP mode (saved Wi-Fi unreachable) |
+| Pulsing amber | Connecting to or testing Wi-Fi / switching modes |
+| Steady soft green | Connected to home Wi-Fi (LAN) |
+| Fast red / white blink | `BOOT` (`GPIO9`) held — keep holding for 5s Wi-Fi reset |
+
+6. **Local WebUI Development (no hardware needed):** Run `make dev-webui` to preview the dashboard and Wi-Fi setup UI at `http://localhost:5173` backed by a stateful mock ESP32 API (use password `wrong` to simulate auth failure, or SSID `OfflineNet` to simulate missing network).
 
 ### 2. Pairing Your ANT+ Heart Rate Strap
 
