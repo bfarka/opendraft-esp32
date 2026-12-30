@@ -29,11 +29,14 @@ on:
         type: string
         default: ""
   push:
+    branches:
+      - release
     tags:
       - "v*.*.*"
 
 permissions:
   contents: write
+  pull-requests: write
 
 concurrency:
   group: release-${{ github.ref }}
@@ -44,6 +47,7 @@ jobs:
     name: Resolve Release Version
     runs-on: ubuntu-latest
     outputs:
+      should_release: ${{ steps.meta.outputs.should_release }}
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
@@ -64,6 +68,7 @@ jobs:
         id: meta
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
           RELEASE_TYPE: ${{ github.event.inputs.release_type || 'fix' }}
           CUSTOM_VERSION: ${{ github.event.inputs.custom_version || '' }}
@@ -72,12 +77,82 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ "$EVENT_NAME" = "push" ]; then
+          COMMIT_SHA=$(git rev-parse HEAD)
+
+          emit_skip() {
+            local reason="$1"
+            local detail="$2"
+            {
+              echo "should_release=false"
+              echo "version="
+              echo "tag="
+              echo "prerelease=false"
+              echo "commit_sha=${COMMIT_SHA}"
+              echo "notes_summary="
+              echo "should_create_tag=false"
+              echo "is_draft=false"
+            } >> "$GITHUB_OUTPUT"
+            {
+              echo "### Release Skipped"
+              echo ""
+              echo "- **Reason:** ${reason}"
+              echo "- **Commit:** \`${COMMIT_SHA}\`"
+              if [ -n "$detail" ]; then
+                echo ""
+                echo "$detail"
+              fi
+              echo ""
+              echo '_Use **Actions → Release → Run workflow** (`workflow_dispatch`) to force a release manually._'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "Skipping release: ${reason}"
+            exit 0
+          }
+
+          if [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "tag" ]; then
             RESULT=$(python3 scripts/release_helper.py next-version \
               --release-type custom \
               --custom-version "$REF_NAME")
             SHOULD_CREATE_TAG="false"
             IS_DRAFT="false"
+            SHOULD_RELEASE="true"
+            TRIGGER_DESC="tag push (${REF_NAME})"
+          elif [ "$EVENT_NAME" = "push" ] && [ "$REF_TYPE" = "branch" ]; then
+            POINTED_STABLE=$(git tag --points-at HEAD --list 'v*' | python3 scripts/release_helper.py latest-stable-tag --tags-stdin)
+            if [ -n "$POINTED_STABLE" ]; then
+              emit_skip "HEAD already points to stable tag \`${POINTED_STABLE}\`." ""
+            fi
+
+            PREV_STABLE=$(git tag --merged HEAD --list 'v*' | python3 scripts/release_helper.py latest-stable-tag --tags-stdin)
+            if [ -n "$PREV_STABLE" ]; then
+              LOG_RANGE="${PREV_STABLE}..HEAD"
+            else
+              LOG_RANGE="HEAD"
+            fi
+
+            BUMP_JSON=$(git log --no-merges --format='%s%x1f%b%x1e' "$LOG_RANGE" | python3 scripts/release_helper.py infer-bump --records-stdin)
+            INFERRED_TYPE=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["release_type"])' "$BUMP_JSON")
+            COMMIT_COUNT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["commit_count"])' "$BUMP_JSON")
+            BREAKING_COUNT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["breaking_count"])' "$BUMP_JSON")
+            FEAT_COUNT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["feat_count"])' "$BUMP_JSON")
+            FIX_COUNT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["fix_count"])' "$BUMP_JSON")
+            DEPS_COUNT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["deps_count"])' "$BUMP_JSON")
+            IGNORED_COUNT=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["ignored_count"])' "$BUMP_JSON")
+
+            DETAIL=$(printf 'Analyzed `%s` (%s non-merge commits): breaking=%s, feat=%s, fix/perf/revert=%s, chore(deps)=%s, ignored=%s.' \
+              "$LOG_RANGE" "$COMMIT_COUNT" "$BREAKING_COUNT" "$FEAT_COUNT" "$FIX_COUNT" "$DEPS_COUNT" "$IGNORED_COUNT")
+
+            if [ "$INFERRED_TYPE" = "none" ]; then
+              emit_skip "No releasable Conventional Commits found since last stable tag." "$DETAIL"
+            fi
+
+            RESULT=$(git tag --list 'v*' | python3 scripts/release_helper.py next-version \
+              --release-type "$INFERRED_TYPE" \
+              --tags-stdin)
+            SHOULD_CREATE_TAG="true"
+            IS_DRAFT="false"
+            SHOULD_RELEASE="true"
+            TRIGGER_DESC="release branch auto-bump (${INFERRED_TYPE})"
+            echo "$DETAIL"
           else
             RESULT=$(git tag --list 'v*' | python3 scripts/release_helper.py next-version \
               --release-type "$RELEASE_TYPE" \
@@ -85,6 +160,8 @@ jobs:
               --tags-stdin)
             SHOULD_CREATE_TAG="true"
             IS_DRAFT="$DRAFT_INPUT"
+            SHOULD_RELEASE="true"
+            TRIGGER_DESC="manual workflow_dispatch (${RELEASE_TYPE})"
           fi
 
           VERSION=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["version"])' "$RESULT")
@@ -99,7 +176,7 @@ jobs:
           if [ -n "$NOTES_INPUT" ]; then
             SUMMARY=$(printf '%s\n' "$NOTES_INPUT" | python3 scripts/release_helper.py summarize-notes)
           else
-            PREV_TAG=$(git describe --tags --abbrev=0 --exclude "$TAG" HEAD 2>/dev/null || true)
+            PREV_TAG=$(git tag --merged HEAD --list 'v*' | python3 scripts/release_helper.py latest-stable-tag --exclude "$TAG" --tags-stdin)
             if [ -n "$PREV_TAG" ]; then
               SUMMARY=$(git log --no-merges --pretty=format:'%s' "${PREV_TAG}..HEAD" | head -n 5 | python3 scripts/release_helper.py summarize-notes)
             else
@@ -107,22 +184,39 @@ jobs:
             fi
           fi
 
-          COMMIT_SHA=$(git rev-parse HEAD)
           {
+            echo "should_release=${SHOULD_RELEASE}"
             echo "version=${VERSION}"
             echo "tag=${TAG}"
             echo "prerelease=${PRERELEASE}"
             echo "commit_sha=${COMMIT_SHA}"
-            echo "notes_summary=${SUMMARY}"
+            echo "notes_summary<<__OPENDRAFT_NOTES_EOF__"
+            echo "${SUMMARY}"
+            echo "__OPENDRAFT_NOTES_EOF__"
             echo "should_create_tag=${SHOULD_CREATE_TAG}"
             echo "is_draft=${IS_DRAFT}"
           } >> "$GITHUB_OUTPUT"
 
-          echo "Prepared release ${TAG} (version=${VERSION}, prerelease=${PRERELEASE}, draft=${IS_DRAFT}, create_tag=${SHOULD_CREATE_TAG})"
+          {
+            echo "### Release Prepared: \`${TAG}\`"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Version | \`${VERSION}\` |"
+            echo "| Tag | \`${TAG}\` |"
+            echo "| Trigger | ${TRIGGER_DESC} |"
+            echo "| Commit | \`${COMMIT_SHA}\` |"
+            echo "| Draft | \`${IS_DRAFT}\` |"
+            echo "| Prerelease | \`${PRERELEASE}\` |"
+            echo "| Notes Summary | ${SUMMARY} |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Prepared release ${TAG} (version=${VERSION}, trigger=${TRIGGER_DESC}, prerelease=${PRERELEASE}, draft=${IS_DRAFT}, create_tag=${SHOULD_CREATE_TAG})"
 
   ci:
     name: Quality Guard CI
     needs: [prepare]
+    if: needs.prepare.outputs.should_release == 'true'
     uses: ./.github/workflows/ci.yml
     with:
       ref: ${{ needs.prepare.outputs.commit_sha }}
@@ -130,6 +224,7 @@ jobs:
   publish:
     name: Build & Publish Release Assets
     needs: [prepare, ci]
+    if: needs.prepare.outputs.should_release == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -148,7 +243,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -254,7 +349,7 @@ jobs:
           PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           set -euo pipefail
-          if [ "$SHOULD_CREATE_TAG" = "true" ]; then
+          if [ "$SHOULD_CREATE_TAG" = "true" ] && [ "$IS_DRAFT" != "true" ]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git tag -a "$TAG" "$COMMIT_SHA" -m "Release $TAG"
@@ -263,7 +358,7 @@ jobs:
 
           FLAGS=(--title "$TAG" --generate-notes)
           if [ "$IS_DRAFT" = "true" ]; then
-            FLAGS+=(--draft)
+            FLAGS+=(--draft --target "$COMMIT_SHA")
           fi
           if [ "$PRERELEASE" = "true" ]; then
             FLAGS+=(--prerelease)

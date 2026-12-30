@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import pathlib
 import tempfile
 import unittest
+from unittest import mock
 
 import pio_version
 import release_helper
@@ -130,6 +132,145 @@ class ReleaseHelperTests(unittest.TestCase):
                     sha256sums_out=root / "SHA256SUMS.txt",
                     extra_assets=[],
                 )
+
+    def test_latest_stable_tag_filters_prereleases_and_excludes(self) -> None:
+        tags = ["v0.1.0", "v0.1.3", "v0.2.0-rc.1", "v1.0.0-beta.2", "not-a-tag", ""]
+        self.assertEqual(release_helper.latest_stable_tag(tags), "v0.1.3")
+        self.assertEqual(release_helper.latest_stable_tag(tags, exclude="v0.1.3"), "v0.1.0")
+        self.assertEqual(release_helper.latest_stable_tag(tags, exclude="0.1.3"), "v0.1.0")
+        self.assertEqual(
+            release_helper.latest_stable_tag(["v0.1.0"], exclude="v0.1.0"), ""
+        )
+        self.assertEqual(release_helper.latest_stable_tag(["v0.2.0-rc.1"]), "")
+        self.assertEqual(release_helper.latest_stable_tag([]), "")
+        self.assertEqual(
+            release_helper.latest_stable_tag(["v0.1.0", "v0.1.2"], exclude="not-a-tag"),
+            "v0.1.2",
+        )
+
+    def test_infer_bump_from_commits_categories_and_priority(self) -> None:
+        self.assertEqual(
+            release_helper.infer_bump_from_commits([]),
+            {
+                "release_type": "none",
+                "commit_count": 0,
+                "breaking_count": 0,
+                "feat_count": 0,
+                "fix_count": 0,
+                "deps_count": 0,
+                "ignored_count": 0,
+            },
+        )
+
+        ignored_records = [
+            ("docs: update user guide", ""),
+            ("test: add unit test", ""),
+            ("style: format code", ""),
+            ("refactor: clean up parser", ""),
+            ("build: tweak Makefile", ""),
+            ("ci: adjust cache key", ""),
+            ("chore: update template", ""),
+            ("chore(ci): bump actions/checkout from 4 to 7", ""),
+            ("chore(webui): bump vitest from 2 to 3", ""),
+            ("plain non-conventional commit", ""),
+            ("", "body ignored"),
+        ]
+        res_none = release_helper.infer_bump_from_commits(ignored_records)
+        self.assertEqual(res_none["release_type"], "none")
+        self.assertEqual(res_none["commit_count"], 10)
+        self.assertEqual(res_none["ignored_count"], 10)
+
+        for subject in [
+            "fix: prevent reconnect loop",
+            "perf(ota): reduce copy overhead",
+            "revert: undo bad change",
+            'Revert "feat: experimental toggle"',
+            "chore(deps): bump zephyr from v4.4.0 to v4.4.3",
+        ]:
+            res = release_helper.infer_bump_from_commits([(subject, "")])
+            self.assertEqual(res["release_type"], "fix", msg=subject)
+
+        res_minor = release_helper.infer_bump_from_commits(
+            [
+                ("fix: wifi retry", ""),
+                ("chore(deps): bump pioarduino from 1 to 2", ""),
+                ("feat(ota): add update banner", ""),
+                ("docs: update spec", ""),
+            ]
+        )
+        self.assertEqual(
+            res_minor,
+            {
+                "release_type": "release",
+                "commit_count": 4,
+                "breaking_count": 0,
+                "feat_count": 1,
+                "fix_count": 1,
+                "deps_count": 1,
+                "ignored_count": 1,
+            },
+        )
+
+        for record in [
+            ("feat!: remove legacy endpoint", ""),
+            ("fix(ota)!: change manifest schema", ""),
+            ("feat: new config format", "Some details\n\nBREAKING CHANGE: drops v0 keys"),
+            ("chore: migrate API", "Footer\nBREAKING-CHANGE: renamed field"),
+            ("Update protocol", "BREAKING CHANGE: incompatible frame"),
+        ]:
+            res = release_helper.infer_bump_from_commits([record])
+            self.assertEqual(res["release_type"], "major", msg=record[0])
+            self.assertEqual(res["breaking_count"], 1, msg=record[0])
+
+    def test_parse_commit_records_and_cli_subcommands(self) -> None:
+        raw = (
+            "feat(ota): add updates\x1fLine 1\nLine 2\x1e"
+            "chore(deps): bump zephyr\x1f\x1e"
+            "\x1e"
+            "plain no separator\x1e"
+        )
+        parsed = release_helper.parse_commit_records(raw)
+        self.assertEqual(
+            parsed,
+            [
+                ("feat(ota): add updates", "Line 1\nLine 2"),
+                ("chore(deps): bump zephyr", ""),
+                ("plain no separator", ""),
+            ],
+        )
+
+        stdout_latest = io.StringIO()
+        with (
+            mock.patch("sys.stdin", io.StringIO("v0.1.0\nv0.2.0-rc.1\nv0.1.2\n")),
+            mock.patch("sys.stdout", stdout_latest),
+        ):
+            rc = release_helper.main(
+                ["latest-stable-tag", "--exclude", "v0.1.2", "--tags-stdin"]
+            )
+        self.assertEqual(rc, 0)
+        self.assertEqual(stdout_latest.getvalue().strip(), "v0.1.0")
+
+        stdout_empty = io.StringIO()
+        with (
+            mock.patch("sys.stdin", io.StringIO("v0.1.0-rc.1\n")),
+            mock.patch("sys.stdout", stdout_empty),
+        ):
+            rc = release_helper.main(["latest-stable-tag", "--tags-stdin"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(stdout_empty.getvalue(), "")
+
+        stdout_infer = io.StringIO()
+        with (
+            mock.patch("sys.stdin", io.StringIO(raw)),
+            mock.patch("sys.stdout", stdout_infer),
+        ):
+            rc = release_helper.main(["infer-bump", "--records-stdin"])
+        self.assertEqual(rc, 0)
+        payload = json.loads(stdout_infer.getvalue())
+        self.assertEqual(payload["release_type"], "release")
+        self.assertEqual(payload["feat_count"], 1)
+        self.assertEqual(payload["deps_count"], 1)
+        self.assertEqual(payload["ignored_count"], 1)
 
 
 if __name__ == "__main__":
