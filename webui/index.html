@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <script>
+      (() => {
+        let theme = "dark";
+        try {
+          const saved = localStorage.getItem("color-scheme");
+          if (saved === "light" || saved === "dark") theme = saved;
+        } catch {}
+        const meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) meta.setAttribute("content", theme);
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b0f14'/%3E%3Cpath d='M16 16m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M16 13c0-5 7-7 7-3s-4 4-7 3zm3 3c5 0 7 7 3 7s-4-4-3-7zm-3 3c0 5-7 7-7 3s4-4 7-3zm-3-3c-5 0-7-7-3-7s4 4 3 7z' fill='%2338bdf8'/%3E%3C/svg%3E"
+    />
+    <title>OpenDraft — Fan Controller</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

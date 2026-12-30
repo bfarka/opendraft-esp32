@@ -44,13 +44,57 @@ jobs:
         run: |
           mkdir -p ci-logs
           set -o pipefail
-          make lint 2>&1 | tee ci-logs/lint.log
+          make lint-cpp 2>&1 | tee ci-logs/lint.log
 
       - name: Upload lint logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ci-logs-lint
+          path: ci-logs/
+          retention-days: 7
+
+  webui:
+    name: WebUI Lint, Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || '' }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Install WebUI dependencies
+        run: npm --prefix webui ci
+
+      - name: Run WebUI Biome lint and TypeScript typecheck
+        run: |
+          mkdir -p ci-logs
+          set -o pipefail
+          make lint-webui 2>&1 | tee ci-logs/webui-lint.log
+
+      - name: Run WebUI Vitest unit tests and coverage
+        run: |
+          mkdir -p ci-logs
+          set -o pipefail
+          make coverage-webui 2>&1 | tee ci-logs/webui-test.log
+
+      - name: Build WebUI and embed gzipped assets
+        run: |
+          mkdir -p ci-logs
+          set -o pipefail
+          make build-webui 2>&1 | tee ci-logs/webui-build.log
+          test -f .pio/generated/include/opendraft/webui_assets_gen.h
+
+      - name: Upload WebUI logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-logs-webui
           path: ci-logs/
           retention-days: 7
 
@@ -66,6 +110,12 @@ jobs:
         with:
           python-version: "3.12"
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+
       - name: Cache PlatformIO
         uses: actions/cache@v6
         with:
@@ -77,11 +127,14 @@ jobs:
       - name: Install PlatformIO and gcovr
         run: pip install --upgrade platformio gcovr
 
+      - name: Install WebUI dependencies
+        run: npm --prefix webui ci
+
       - name: Run native unit tests with ASan/UBSan/LSan and coverage
         run: |
           mkdir -p ci-logs
           set -o pipefail
-          ASAN_OPTIONS=detect_leaks=1 make coverage 2>&1 | tee ci-logs/esp32-test.log
+          ASAN_OPTIONS=detect_leaks=1 make coverage-esp32 2>&1 | tee ci-logs/esp32-test.log
 
       - name: Build ESP32-C6 firmware
         run: |
@@ -174,7 +227,7 @@ jobs:
 
   pr-report:
     name: PR Quality Guard Report
-    needs: [lint, esp32-c6, xiao-nrf52840]
+    needs: [lint, webui, esp32-c6, xiao-nrf52840]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -192,6 +245,7 @@ jobs:
         uses: actions/github-script@v9
         env:
           LINT_RESULT: ${{ needs.lint.result }}
+          WEBUI_RESULT: ${{ needs.webui.result }}
           ESP32_RESULT: ${{ needs.esp32-c6.result }}
           XIAO_RESULT: ${{ needs.xiao-nrf52840.result }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number || '' }}
@@ -203,6 +257,7 @@ jobs:
             const marker = '<!-- opendraft-ci-report -->';
             const checks = [
               { name: 'Lint & Static Analysis', result: process.env.LINT_RESULT, logs: ['lint.log'] },
+              { name: 'WebUI Lint, Tests & Build', result: process.env.WEBUI_RESULT, logs: ['webui-lint.log', 'webui-test.log', 'webui-build.log'] },
               { name: 'ESP32-C6 Tests (ASan/UBSan/LSan) & Build', result: process.env.ESP32_RESULT, logs: ['esp32-test.log', 'esp32-build.log'] },
               { name: 'XIAO nRF52840 Zephyr + RadiANT Build', result: process.env.XIAO_RESULT, logs: ['xiao-setup.log', 'xiao-build.log'] },
             ];
@@ -211,33 +266,39 @@ jobs:
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
             const allOk = checks.every((c) => c.result === 'success');
 
-            let covRow = '';
-            let covDetails = '';
-            const covJsonPath = path.join('downloaded-logs', 'coverage-summary.json');
-            const covTxtPath = path.join('downloaded-logs', 'coverage-summary.txt');
-            if (fs.existsSync(covJsonPath)) {
-              try {
-                const cov = JSON.parse(fs.readFileSync(covJsonPath, 'utf8'));
-                const lp = Number(cov.line_percent ?? 0).toFixed(1);
-                const bp = Number(cov.branch_percent ?? 0).toFixed(1);
-                covRow = `| Test Coverage (\`lib/\`) | 📊 Lines **${lp}%** (${cov.line_covered}/${cov.line_total}) · Branches **${bp}%** (${cov.branch_covered}/${cov.branch_total}) |`;
-              } catch (err) {
-                core.warning(`Failed to parse coverage-summary.json: ${err.message}`);
+            const covRows = [];
+            const covDetailsBlocks = [];
+            const covSpecs = [
+              { label: 'lib/', json: 'coverage-summary.json', txt: 'coverage-summary.txt' },
+              { label: 'webui/src/', json: 'webui-coverage-summary.json', txt: 'webui-coverage-summary.txt' },
+            ];
+            for (const spec of covSpecs) {
+              const covJsonPath = path.join('downloaded-logs', spec.json);
+              const covTxtPath = path.join('downloaded-logs', spec.txt);
+              if (fs.existsSync(covJsonPath)) {
+                try {
+                  const cov = JSON.parse(fs.readFileSync(covJsonPath, 'utf8'));
+                  const lp = Number(cov.line_percent ?? 0).toFixed(1);
+                  const bp = Number(cov.branch_percent ?? 0).toFixed(1);
+                  covRows.push(`| Test Coverage (\`${spec.label}\`) | 📊 Lines **${lp}%** (${cov.line_covered}/${cov.line_total}) · Branches **${bp}%** (${cov.branch_covered}/${cov.branch_total}) |`);
+                } catch (err) {
+                  core.warning(`Failed to parse ${spec.json}: ${err.message}`);
+                }
               }
-            }
-            if (fs.existsSync(covTxtPath)) {
-              const covTxt = fs.readFileSync(covTxtPath, 'utf8').trim();
-              if (covTxt) {
-                covDetails = [
-                  '',
-                  '<details><summary>📊 Per-file coverage table (<code>lib/</code>)</summary>',
-                  '',
-                  '```text',
-                  covTxt,
-                  '```',
-                  '',
-                  '</details>',
-                ].join('\n');
+              if (fs.existsSync(covTxtPath)) {
+                const covTxt = fs.readFileSync(covTxtPath, 'utf8').trim();
+                if (covTxt) {
+                  covDetailsBlocks.push([
+                    '',
+                    `<details><summary>📊 Per-file coverage table (<code>${spec.label}</code>)</summary>`,
+                    '',
+                    '```text',
+                    covTxt,
+                    '```',
+                    '',
+                    '</details>',
+                  ].join('\n'));
+                }
               }
             }
 
@@ -250,13 +311,13 @@ jobs:
               '| Check | Status |',
               '| --- | --- |',
               ...checks.map((c) => `| ${c.name} | ${badge(c.result)} |`),
-              ...(covRow ? [covRow] : []),
+              ...covRows,
               '',
               `[View full workflow run](${runUrl})`,
             ];
 
-            if (covDetails) {
-              lines.push(covDetails);
+            for (const block of covDetailsBlocks) {
+              lines.push(block);
             }
 
             if (!allOk) {
