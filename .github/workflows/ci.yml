@@ -6,12 +6,24 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref/branch to check out"
+        required: false
+        type: string
+        default: ""
+      pr_number:
+        description: "Pull request number for sticky report comment"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.workflow }}-${{ inputs.pr_number || github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -20,6 +32,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
 
       - name: Install clang-format and cppcheck
         run: |
@@ -45,6 +59,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
 
       - uses: actions/setup-python@v5
         with:
@@ -85,11 +101,17 @@ jobs:
   xiao-nrf52840:
     name: XIAO nRF52840 Zephyr + RadiANT Build
     runs-on: ubuntu-latest
-    env:
-      ZEPHYR_SDK_VERSION: "1.0.1"
-      ZEPHYR_SDK_INSTALL_DIR: ${{ github.workspace }}/.local/zephyr-sdk-1.0.1
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || '' }}
+
+      - name: Read Zephyr SDK version from versions.env
+        id: sdk-ver
+        run: |
+          source versions.env
+          echo "version=${ZEPHYR_SDK_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "install_dir=${GITHUB_WORKSPACE}/.local/zephyr-sdk-${ZEPHYR_SDK_VERSION}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v5
         with:
@@ -105,11 +127,14 @@ jobs:
         id: cache-sdk
         uses: actions/cache@v4
         with:
-          path: .local/zephyr-sdk-1.0.1
-          key: zephyr-sdk-${{ runner.os }}-${{ env.ZEPHYR_SDK_VERSION }}-arm
+          path: .local/zephyr-sdk-${{ steps.sdk-ver.outputs.version }}
+          key: zephyr-sdk-${{ runner.os }}-${{ steps.sdk-ver.outputs.version }}-arm
 
       - name: Install Zephyr SDK (ARM-only)
         if: steps.cache-sdk.outputs.cache-hit != 'true'
+        env:
+          ZEPHYR_SDK_VERSION: ${{ steps.sdk-ver.outputs.version }}
+          ZEPHYR_SDK_INSTALL_DIR: ${{ steps.sdk-ver.outputs.install_dir }}
         run: |
           mkdir -p .local /tmp/zsdk
           curl -sSL -o /tmp/zsdk/minimal.tar.xz \
@@ -131,6 +156,8 @@ jobs:
           key: zephyr-ws-${{ runner.os }}-${{ hashFiles('firmware/xiao-ant-bridge/west.yml') }}
 
       - name: Setup west workspace & build XIAO firmware
+        env:
+          ZEPHYR_SDK_INSTALL_DIR: ${{ steps.sdk-ver.outputs.install_dir }}
         run: |
           mkdir -p ci-logs
           set -o pipefail
@@ -167,6 +194,7 @@ jobs:
           LINT_RESULT: ${{ needs.lint.result }}
           ESP32_RESULT: ${{ needs.esp32-c6.result }}
           XIAO_RESULT: ${{ needs.xiao-nrf52840.result }}
+          INPUT_PR_NUMBER: ${{ inputs.pr_number || '' }}
         with:
           script: |
             const fs = require('fs');
@@ -258,8 +286,9 @@ jobs:
             const body = lines.join('\n');
             await core.summary.addRaw(body).write();
 
-            if (context.eventName === 'pull_request') {
-              const issueNumber = context.payload.pull_request.number;
+            const explicitPr = process.env.INPUT_PR_NUMBER ? Number(process.env.INPUT_PR_NUMBER) : null;
+            const issueNumber = explicitPr || (context.eventName === 'pull_request' ? context.payload.pull_request.number : null);
+            if (issueNumber) {
               try {
                 const { data: comments } = await github.rest.issues.listComments({
                   owner: context.repo.owner,

@@ -1,0 +1,203 @@
+name: SDK Updates
+
+on:
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Report available updates without creating PRs"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare-prs:
+    name: Check & Prepare SDK Update PRs
+    runs-on: ubuntu-latest
+    outputs:
+      prs: ${{ steps.process.outputs.prs }}
+      has_prs: ${{ steps.process.outputs.has_prs }}
+      used_custom_token: ${{ steps.process.outputs.used_custom_token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SDK_UPDATE_TOKEN || github.token }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check upstream SDK versions
+        env:
+          GITHUB_TOKEN: ${{ secrets.SDK_UPDATE_TOKEN || github.token }}
+        run: |
+          python3 scripts/sdk_updates.py check --json > /tmp/sdk-status.json
+          {
+            echo "### SDK Version Check"
+            echo ""
+            python3 scripts/sdk_updates.py check
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create or update per-SDK PRs
+        id: process
+        env:
+          GH_TOKEN: ${{ secrets.SDK_UPDATE_TOKEN || github.token }}
+          DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
+          CUSTOM_TOKEN_SET: ${{ secrets.SDK_UPDATE_TOKEN != '' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          status = json.loads(Path("/tmp/sdk-status.json").read_text(encoding="utf-8"))
+          updates = status.get("updates", [])
+          dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
+          custom_token = os.environ.get("CUSTOM_TOKEN_SET", "false").lower() == "true"
+
+          prs = []
+          if not dry_run:
+            for item in updates:
+              sdk = item["sdk"]
+              cur_s = item["current_short"]
+              new = item["latest"]
+              new_s = item["latest_short"]
+              branch = f"chore/bump-{sdk}"
+              title = f"chore(deps): bump {sdk} from {cur_s} to {new_s}"
+              body_path = Path("/tmp/pr-body.md")
+
+              subprocess.run(["git", "checkout", "-B", branch, "origin/main"], check=True)
+              subprocess.run(
+                  [
+                      sys.executable,
+                      "scripts/sdk_updates.py",
+                      "bump",
+                      sdk,
+                      "--version",
+                      new,
+                      "--pr-body-out",
+                      str(body_path),
+                      "--url",
+                      item.get("url", ""),
+                      "--note",
+                      item.get("note", ""),
+                  ],
+                  check=True,
+              )
+
+              diff_vs_main = subprocess.run(["git", "diff", "--quiet"], check=False)
+              if diff_vs_main.returncode == 0:
+                print(f"No diff for {sdk}, skipping.")
+                continue
+
+              # Skip force-push if origin branch already has the exact same file contents
+              remote_exists = (
+                  subprocess.run(
+                      ["git", "ls-remote", "--exit-code", "--heads", "origin", branch],
+                      capture_output=True,
+                      check=False,
+                  ).returncode
+                  == 0
+              )
+              skip_push = False
+              if remote_exists:
+                subprocess.run(["git", "fetch", "origin", branch], check=True)
+                same = (
+                    subprocess.run(
+                        ["git", "diff", "--quiet", f"origin/{branch}"],
+                        check=False,
+                    ).returncode
+                    == 0
+                )
+                if same:
+                  skip_push = True
+
+              if not skip_push:
+                subprocess.run(["git", "add", "-A"], check=True)
+                subprocess.run(["git", "commit", "-m", title], check=True)
+                subprocess.run(["git", "push", "--force-with-lease", "origin", branch], check=True)
+
+              existing = subprocess.run(
+                  [
+                      "gh",
+                      "pr",
+                      "list",
+                      "--state",
+                      "open",
+                      "--head",
+                      branch,
+                      "--base",
+                      "main",
+                      "--json",
+                      "number",
+                      "--jq",
+                      ".[0].number // \"\"",
+                  ],
+                  capture_output=True,
+                  text=True,
+                  check=True,
+              ).stdout.strip()
+
+              if existing:
+                pr_number = existing
+                subprocess.run(
+                    ["gh", "pr", "edit", pr_number, "--title", title, "--body-file", str(body_path)],
+                    check=True,
+                )
+                print(f"Updated PR #{pr_number} for {sdk}")
+              else:
+                out = subprocess.run(
+                    [
+                        "gh",
+                        "pr",
+                        "create",
+                        "--base",
+                        "main",
+                        "--head",
+                        branch,
+                        "--title",
+                        title,
+                        "--body-file",
+                        str(body_path),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                ).stdout.strip()
+                pr_number = out.rstrip("/").split("/")[-1]
+                print(f"Created PR #{pr_number} for {sdk}: {out}")
+
+              if not skip_push:
+                prs.append({"sdk": sdk, "branch": branch, "pr_number": pr_number})
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+            fh.write(f"prs={json.dumps(prs)}\n")
+            fh.write(f"has_prs={'true' if prs else 'false'}\n")
+            fh.write(f"used_custom_token={'true' if custom_token else 'false'}\n")
+          PY
+
+  verify-pr:
+    name: Verify (${{ matrix.sdk }})
+    needs: prepare-prs
+    if: needs.prepare-prs.outputs.has_prs == 'true' && needs.prepare-prs.outputs.used_custom_token != 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.prepare-prs.outputs.prs) }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ matrix.branch }}
+      pr_number: ${{ matrix.pr_number }}
+    secrets: inherit

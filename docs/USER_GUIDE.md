@@ -158,6 +158,7 @@ make setup
 | `make build-esp32` | Build `ESP32-C6-DevKitM-1` firmware (`pioarduino 61.04.00`) → `firmware.bin` |
 | `make build-xiao` | Build `XIAO nRF52840` Zephyr + `RadiANT` firmware → `zephyr.uf2` (asserts `CONFIG_RADIANT_BACKEND_NRF=y`) |
 | `make build` | Build both MCUs |
+| `make check-updates` | Compare pinned SDKs (`pioarduino`, `zephyr`, `RadiANT`, `zephyr-sdk`) against latest upstream releases |
 | `make check` | **Full quality guard:** `lint` → `test` → `coverage` → `build` |
 
 ### `ESP32-C6` Development (PlatformIO + `pioarduino`)
@@ -176,6 +177,25 @@ Because the `ESP32-C6` has no native ANT+ radio, the `Seeed Studio XIAO nRF52840
 - **Live radio guard:** `CONFIG_RADIANT_BACKEND_REQUIRE_LIVE=y` is enabled and `make build-xiao` asserts `CONFIG_RADIANT_BACKEND_NRF=y` so builds fail loudly instead of silently compiling a null radio backend.
 - **Stack overflow guard:** `CONFIG_MPU_STACK_GUARD=y` (hardware MPU stack guard) is enabled in `prj.conf`.
 - **UF2 flashing:** `CONFIG_BUILD_OUTPUT_UF2=y` outputs `firmware/xiao-ant-bridge/build/zephyr/zephyr.uf2` — double-tap reset on the lifted `XIAO nRF52840` (over USB-C with mains unplugged!) and copy the `.uf2` file to the mounted drive.
+
+### SDK & Dependency Version Updates
+
+All SDK versions are explicitly pinned so local and CI builds stay reproducible:
+
+- **`versions.env`** — single source of truth for `ZEPHYR_SDK_VERSION` (shared by `Makefile` and CI).
+- **`platformio.ini`** — pins `pioarduino/platform-espressif32`.
+- **`firmware/xiao-ant-bridge/west.yml`** — pins upstream `zephyr` and `winedarksea/RadiANT`.
+
+Check for updates anytime with:
+
+```bash
+make check-updates
+```
+
+Automation keeps versions current without risking broken `main` builds:
+
+- **Weekly per-SDK PRs (`.github/workflows/sdk-updates.yml`):** Runs Mondays at 07:00 UTC (plus manual `workflow_dispatch` with a `dry_run` option). Opens/updates a separate PR (`chore/bump-<sdk>`) for each outdated SDK, flags Zephyr/RadiANT compatibility differences, and automatically invokes the reusable quality guard CI (`.github/workflows/ci.yml`) so every update PR gets the full lint, sanitizer, coverage, and dual-MCU build report before you merge.
+- **GitHub Actions updates (`.github/dependabot.yml`):** Dependabot opens weekly PRs for `.github/workflows/*.yml` action versions.
 
 ### Quality Guards & PR Failure Reporting
 

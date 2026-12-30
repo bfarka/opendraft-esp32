@@ -31,3 +31,7 @@ firmware/xiao-ant-bridge/build/
 
 # CI logs
 ci-logs/
+
+# Python cache
+__pycache__/
+*.pyc

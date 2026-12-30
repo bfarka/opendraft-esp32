@@ -1,9 +1,11 @@
 SHELL := /bin/bash
 
+include versions.env
+
 ZEPHYR_WS              := $(CURDIR)/.zephyr
 ZEPHYR_VENV            := $(CURDIR)/.venv-zephyr
 WEST                   := $(ZEPHYR_VENV)/bin/west
-ZEPHYR_SDK_INSTALL_DIR ?= $(HOME)/.local/zephyr-sdk-1.0.1
+ZEPHYR_SDK_INSTALL_DIR ?= $(HOME)/.local/zephyr-sdk-$(ZEPHYR_SDK_VERSION)
 XIAO_APP               := $(CURDIR)/firmware/xiao-ant-bridge
 XIAO_BUILD             := $(XIAO_APP)/build
 XIAO_BOARD             := xiao_ble/nrf52840
@@ -19,7 +21,7 @@ endif
 C_CPP_DIRS  := src lib test firmware/xiao-ant-bridge/src
 C_CPP_FILES := $(shell find $(C_CPP_DIRS) -type f \( -name '*.c' -o -name '*.cpp' -o -name '*.h' -o -name '*.hpp' \) 2>/dev/null)
 
-.PHONY: help setup xiao-setup format format-check lint test coverage build-esp32 build-xiao build check clean
+.PHONY: help setup xiao-setup format format-check lint test coverage check-updates build-esp32 build-xiao build check clean
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -59,7 +61,7 @@ format: ## Auto-format all C/C++ sources with clang-format
 format-check: ## Check C/C++ formatting without modifying files
 	clang-format --dry-run --Werror $(C_CPP_FILES)
 
-lint: format-check ## Run formatting check and cppcheck static analysis
+lint: format-check ## Run formatting check, cppcheck static analysis, and script tests
 	cppcheck \
 		--enable=warning,performance,portability,style \
 		--suppress=missingIncludeSystem \
@@ -68,6 +70,10 @@ lint: format-check ## Run formatting check and cppcheck static analysis
 		--error-exitcode=1 \
 		-I lib/opendraft_core/include \
 		$(C_CPP_DIRS)
+	python3 -m unittest discover -s scripts -p 'test_*.py'
+
+check-updates: ## Check pinned SDK versions against latest upstream releases
+	python3 scripts/sdk_updates.py check
 
 test: ## Run host unit tests with ASan/UBSan (and LSan on Linux)
 	pio test -e native
