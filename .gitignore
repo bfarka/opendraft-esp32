@@ -1,0 +1,23 @@
+# PlatformIO build & dependencies
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# Compiled binaries & artifacts
+*.elf
+*.bin
+*.map
+*.o
+*.a
+
+# Local secrets & environment
+.env
+.env.*
+include/secrets.h
+
+# IDE & OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
