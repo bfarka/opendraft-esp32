@@ -24,7 +24,7 @@ jobs:
       has_prs: ${{ steps.process.outputs.has_prs }}
       used_custom_token: ${{ steps.process.outputs.used_custom_token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
