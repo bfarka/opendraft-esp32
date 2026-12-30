@@ -1,0 +1,23 @@
+manifest:
+  version: "0.13"
+
+  remotes:
+    - name: zephyrproject
+      url-base: https://github.com/zephyrproject-rtos
+    - name: winedarksea
+      url-base: https://github.com/winedarksea
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject
+      revision: v4.4.0
+      import:
+        name-allowlist:
+          - cmsis
+          - cmsis_6
+          - hal_nordic
+    - name: radiant
+      remote: winedarksea
+      repo-path: RadiANT
+      revision: 40bc0587ec92c279978d21233f7c7335cd3bb49f
+      path: modules/lib/radiant

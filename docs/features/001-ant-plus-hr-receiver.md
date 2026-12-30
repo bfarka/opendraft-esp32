@@ -41,10 +41,8 @@ As an indoor cyclist, I want the controller to automatically receive heart rate 
 - **`ESP32-C6` Pure Domain Layer:**
   - `HeartRateSource` interface and fixed-buffer `AntUartParser` free of Arduino/ESP32 headers so parsing runs under `pio test -e native`.
   - `UartAntHrSource` adapter reading `Serial1` (`GPIO2`/`GPIO3`, non-blocking) and sending `SET_ID,<device_id>\n`.
-- **`XIAO nRF52840` ANT+ Firmware Stack Options:**
-  1. **Primary Option — `nRF Connect SDK` (Zephyr) + `ant-nrfconnect/sdk-ant`:** Single monolithic firmware image (no separate SoftDevice flash step), uses the XIAO's onboard 32.768 kHz LFXO crystal, evaluation key available for personal DIY use.
-  2. **Open-Source Alternative — Zephyr + clean-room `RadiANT`:** Avoids closed-source ANT binary blobs if licensing/distribution becomes a concern.
-  3. **Legacy Alternative — `nRF5 SDK` + SoftDevice `S212` / `S340`:** Requires replacing the factory `S140` bootloader via the XIAO bottom SWD pads (`SWDIO`/`SWDCLK`).
+- **`XIAO nRF52840` ANT+ Firmware Stack (Selected):**
+  - **Upstream Zephyr `v4.4.0` + open-source clean-room `winedarksea/RadiANT`** (pinned by commit SHA in `firmware/xiao-ant-bridge/west.yml`): minimal module allowlist (`cmsis`, `cmsis_6`, `hal_nordic`), `CONFIG_BT=n`, `CONFIG_RADIANT_MAX_CHANNELS=1`, `CONFIG_RADIANT_BACKEND_REQUIRE_LIVE=y`, `CONFIG_MPU_STACK_GUARD=y`, and `CONFIG_BUILD_OUTPUT_UF2=y` for USB-C UF2 flashing. No proprietary SoftDevice or license key required.
 
 ## Out of Scope
 
@@ -53,7 +51,7 @@ As an indoor cyclist, I want the controller to automatically receive heart rate 
 - ANT+ Smart Trainer / FE-C power & cadence (future).
 - Simultaneous multi-strap aggregation.
 
-## Open Questions
+## Resolved Decisions
 
-- Which `XIAO nRF52840` ANT+ firmware stack should we lock in first: `nRF Connect SDK + sdk-ant` or clean-room `RadiANT`?
-- Should the `XIAO nRF52840` firmware live in a `firmware/xiao-ant-bridge/` subfolder within this repository?
+- **ANT+ firmware stack:** Upstream **Zephyr `v4.4.0` + clean-room `winedarksea/RadiANT`** (zero proprietary binaries or license keys).
+- **Firmware location:** `firmware/xiao-ant-bridge/` inside this repository, built via `make build-xiao`.

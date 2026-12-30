@@ -16,9 +16,14 @@ An ESP32-based sister project to [`opendraft`](https://github.com/bfarka/opendra
 
 ## Status
 
-**Repository & AI Workspace Bootstrapped (Pre-Code)**
+**Toolchains & Quality Guards Initialized**
 
-This repository is currently in the specification and planning phase. No firmware code has been written yet.
+Both microcontroller build toolchains (`ESP32-C6` via PlatformIO/`pioarduino` + `XIAO nRF52840` via Zephyr + `RadiANT`), host unit tests (ASan/UBSan/LSan + `gcovr` coverage), linting (`clang-format` + `cppcheck`), unified `Makefile`, and GitHub Actions PR reporting (with coverage & failure tails) are initialized. Feature firmware implementation is next.
+
+```bash
+make setup   # bootstrap repo-local Zephyr venv + west workspace
+make check   # lint + host unit tests + coverage + build both MCUs
+```
 
 ## Documentation & AI-First Workflow
 

@@ -21,3 +21,13 @@ include/secrets.h
 .vscode/
 *.swp
 *.swo
+
+# Zephyr / XIAO nRF52840 workspace & artifacts
+.zephyr/
+.venv-zephyr/
+firmware/xiao-ant-bridge/build/
+*.uf2
+*.hex
+
+# CI logs
+ci-logs/
