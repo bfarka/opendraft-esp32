@@ -34,6 +34,44 @@ function wifiStateLabel(state: string): string {
   }
 }
 
+interface PasswordInputProps {
+  id: string;
+  name: string;
+  value: string;
+  visible: boolean;
+  disabled: boolean;
+  invalid: boolean;
+  describedBy: string;
+  onValueChange: (value: string) => void;
+}
+
+function PasswordInput({
+  id,
+  name,
+  value,
+  visible,
+  disabled,
+  invalid,
+  describedBy,
+  onValueChange,
+}: PasswordInputProps) {
+  const commonProps = {
+    id,
+    name,
+    value,
+    disabled,
+    autoComplete: "new-password",
+    "aria-invalid": (invalid ? "true" : "false") as "true" | "false",
+    "aria-describedby": describedBy,
+    onInput: (e: Event) => onValueChange((e.currentTarget as HTMLInputElement).value),
+  };
+  return visible ? (
+    <input {...commonProps} type="text" />
+  ) : (
+    <input {...commonProps} type="password" />
+  );
+}
+
 export function WifiConfigTab({ onStatusChange }: WifiConfigTabProps) {
   const [status, setStatus] = useState<WifiStatusDto | null>(null);
   const [mode, setMode] = useState<WifiMode>("AP");
@@ -474,21 +512,20 @@ export function WifiConfigTab({ onStatusChange }: WifiConfigTabProps) {
                   : "Leave blank for an open network, or enter 8–63 characters."}
               </span>
               <div class="input-row">
-                <input
-                  type={showStaPassword ? "text" : "password"}
+                <PasswordInput
                   id="wifi-staPassword"
                   name="staPassword"
                   value={staPassword}
+                  visible={showStaPassword}
                   disabled={clearStaPassword}
-                  onInput={(e) => {
-                    setStaPassword((e.currentTarget as HTMLInputElement).value);
-                    setErrors((prev) => ({ ...prev, staPassword: undefined }));
-                  }}
-                  autoComplete="new-password"
-                  aria-invalid={errors.staPassword ? "true" : "false"}
-                  aria-describedby={
+                  invalid={Boolean(errors.staPassword)}
+                  describedBy={
                     errors.staPassword ? "staPassword-hint staPassword-error" : "staPassword-hint"
                   }
+                  onValueChange={(value) => {
+                    setStaPassword(value);
+                    setErrors((prev) => ({ ...prev, staPassword: undefined }));
+                  }}
                 />
                 <button
                   type="button"
@@ -574,21 +611,20 @@ export function WifiConfigTab({ onStatusChange }: WifiConfigTabProps) {
                 : "Empty keeps the AP open. Enter 8–63 characters to require WPA2."}
             </span>
             <div class="input-row">
-              <input
-                type={showApPassword ? "text" : "password"}
+              <PasswordInput
                 id="wifi-apPassword"
                 name="apPassword"
                 value={apPassword}
+                visible={showApPassword}
                 disabled={clearApPassword}
-                onInput={(e) => {
-                  setApPassword((e.currentTarget as HTMLInputElement).value);
-                  setErrors((prev) => ({ ...prev, apPassword: undefined }));
-                }}
-                autoComplete="new-password"
-                aria-invalid={errors.apPassword ? "true" : "false"}
-                aria-describedby={
+                invalid={Boolean(errors.apPassword)}
+                describedBy={
                   errors.apPassword ? "apPassword-hint apPassword-error" : "apPassword-hint"
                 }
+                onValueChange={(value) => {
+                  setApPassword(value);
+                  setErrors((prev) => ({ ...prev, apPassword: undefined }));
+                }}
               />
               <button
                 type="button"
