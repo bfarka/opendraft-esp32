@@ -6,7 +6,7 @@ Instructions for AI coding agents and contributors working on `opendraft-esp32`.
 
 `opendraft-esp32` is an ESP32-based sister project to [`opendraft`](https://github.com/bfarka/opendraft) — an open-source, poor man's Wahoo Headwind alternative that dynamically adjusts indoor cycling fan speed from live heart rate (BPM) with zero cloud dependencies.
 
-See [`docs/opendraft-features.md`](docs/opendraft-features.md) for a consolidated summary of all features in the Go `opendraft` project.
+See [`docs/USER_GUIDE.md`](docs/USER_GUIDE.md) for the human-readable end-to-end guide (initial wiring, development, flashing, setup, and usage) and [`docs/opendraft-features.md`](docs/opendraft-features.md) for a consolidated summary of all features in the Go `opendraft` project.
 
 ## AI-First Feature Workflow
 
@@ -15,6 +15,7 @@ All features are documented as Markdown specifications in `docs/features/` **bef
 1. **Create or update a feature spec first:** Copy `docs/features/_template.md` to `docs/features/NNN-short-name.md` (e.g. `001-ant-plus-hr-receiver.md`), fill out the problem, user story, acceptance criteria, design notes, and out-of-scope items, and register it in `docs/features/README.md`.
 2. **Keep specs as the source of truth:** When requirements or design decisions change during implementation, update the corresponding `docs/features/*.md` file and its status (`Draft` -> `Approved` -> `In Progress` -> `Implemented`).
 3. **Small, verifiable increments:** Implement one feature (or well-defined slice) at a time with unit tests.
+4. **Keep the User Guide up to date on every change:** Whenever you add or modify hardware, wiring, build/flash workflows, configuration, APIs, or user-facing behavior, update `docs/USER_GUIDE.md` in the same change/PR (and flip sections from *Planned* to *Implemented* as features land).
 
 ## ESP32 / PlatformIO Conventions
 
