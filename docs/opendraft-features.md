@@ -14,10 +14,6 @@ This document summarizes all implemented features of the Go sister project [`ope
 - **What `opendraft` does:** Reads ANT+ HR straps on Linux/Raspberry Pi via a USB ANT+ stick (`0fcf:1008` / `0fcf:1009`) over `usbfs`.
 - **ESP32 relevance:** **Out of scope initially.** Standard ESP32 lacks native ANT+ radio and USB host support for ANT+ sticks; BLE (`0x180D`) is the primary sensor transport.
 
-### 014 — Polar H10 EKG Streaming & Session Recording
-- **What `opendraft` does:** Streams raw EKG data from a Polar H10 strap via Polar's PMD BLE service and records sessions.
-- **ESP32 relevance:** **Deferred / Optional.** Standard GATT HR (`0x180D`) covers fan control; EKG streaming requires significant RAM/storage.
-
 ### 015 — ANT+ Smart Trainer (Power & Cadence)
 - **What `opendraft` does:** Reads power (Watts) and cadence (RPM) from ANT+ FE-C smart trainers as an alternative/supplement to HR.
 - **ESP32 relevance:** **Future.** A BLE FTMS (`0x1826`) / Cycling Power (`0x1818`) client could be added later using the same `SpeedMapper` abstraction.
