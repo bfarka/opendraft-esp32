@@ -6,9 +6,9 @@
 namespace opendraft {
 namespace {
 
-constexpr size_t kMaxJsonBodyBytes = 1024;
+constexpr size_t kMaxJsonBodyBytes = 2048;
 constexpr size_t kMaxKeyLen = 39;
-constexpr size_t kMaxStrValLen = 79;
+constexpr size_t kMaxStrValLen = 255;
 
 bool isWs(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
 

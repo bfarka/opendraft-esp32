@@ -1,11 +1,12 @@
-import { useEffect, useState } from "preact/hooks";
-import { getState } from "../api/client";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { getState, installOtaUpdate, skipOtaVersion } from "../api/client";
 import type { DeviceStateDto, WifiStatusDto } from "../api/types";
 import { type ThemeMode, applyTheme, readStoredTheme, toggleTheme } from "../lib/theme";
 import { DashboardTab } from "./DashboardTab";
+import { UpdatesTab } from "./UpdatesTab";
 import { WifiConfigTab } from "./WifiConfigTab";
 
-type ActiveTab = "dashboard" | "wifi";
+type ActiveTab = "dashboard" | "wifi" | "updates";
 
 function pillTone(state: string | undefined): "ok" | "warn" | "info" {
   if (state === "STA_CONNECTED") return "ok";
@@ -29,6 +30,8 @@ export function AppShell() {
   const [tab, setTab] = useState<ActiveTab>("dashboard");
   const [device, setDevice] = useState<DeviceStateDto | null>(null);
   const [autoSelectedFallback, setAutoSelectedFallback] = useState(false);
+  const [dismissedVersion, setDismissedVersion] = useState("");
+  const bannerDialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     applyTheme(theme);
@@ -43,9 +46,22 @@ export function AppShell() {
     return () => window.removeEventListener("storage", onStorage);
   }, [theme]);
 
+  const refreshState = async () => {
+    try {
+      const next = await getState();
+      setDevice(next);
+      if (next.wifi.state === "AP_FALLBACK" && !autoSelectedFallback) {
+        setTab("wifi");
+        setAutoSelectedFallback(true);
+      }
+    } catch {
+      // Ignore transient offline polls while radio transitions or reboots.
+    }
+  };
+
   useEffect(() => {
     let active = true;
-    const refresh = async () => {
+    const poll = async () => {
       try {
         const next = await getState();
         if (!active) return;
@@ -58,9 +74,9 @@ export function AppShell() {
         // Ignore transient offline polls while radio transitions.
       }
     };
-    void refresh();
+    void poll();
     const timer = window.setInterval(() => {
-      void refresh();
+      void poll();
     }, 5000);
     return () => {
       active = false;
@@ -88,6 +104,31 @@ export function AppShell() {
           }
         : prev,
     );
+  };
+
+  const showUpdateBanner =
+    Boolean(device?.ota?.bannerVisible) &&
+    Boolean(device?.ota?.latestVersion) &&
+    dismissedVersion !== device?.ota?.latestVersion;
+
+  const handleSkipFromBanner = async () => {
+    try {
+      await skipOtaVersion();
+      await refreshState();
+    } catch {
+      // Leave banner visible if request fails.
+    }
+  };
+
+  const handleConfirmBannerInstall = async () => {
+    bannerDialogRef.current?.close();
+    try {
+      await installOtaUpdate();
+      setTab("updates");
+      await refreshState();
+    } catch {
+      setTab("updates");
+    }
   };
 
   return (
@@ -125,6 +166,35 @@ export function AppShell() {
         </div>
       </header>
 
+      {showUpdateBanner && device && (
+        <section class="banner ota-banner" data-tone="info" aria-label="Firmware update available">
+          <div class="ota-banner-text">
+            <strong>
+              Update available: v{device.version} → v{device.ota.latestVersion}
+            </strong>
+          </div>
+          <div class="ota-banner-actions">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              onClick={() => bannerDialogRef.current?.showModal()}
+            >
+              Update Now
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              onClick={() => setDismissedVersion(device.ota.latestVersion)}
+            >
+              Not Now
+            </button>
+            <button type="button" class="btn btn-sm" onClick={() => void handleSkipFromBanner()}>
+              Skip v{device.ota.latestVersion}
+            </button>
+          </div>
+        </section>
+      )}
+
       <nav class="tabs" role="tablist" aria-label="Main sections">
         <button
           type="button"
@@ -148,15 +218,52 @@ export function AppShell() {
         >
           Wi-Fi &amp; Config
         </button>
+        <button
+          type="button"
+          id="tab-updates"
+          class="tab"
+          role="tab"
+          aria-selected={tab === "updates"}
+          aria-controls="panel-updates"
+          onClick={() => setTab("updates")}
+        >
+          Updates
+          {device?.ota?.bannerVisible && <span class="tab-dot" aria-label="Update available" />}
+        </button>
       </nav>
 
       <main>
         {tab === "dashboard" ? (
           <DashboardTab />
-        ) : (
+        ) : tab === "wifi" ? (
           <WifiConfigTab onStatusChange={handleWifiStatus} />
+        ) : (
+          <UpdatesTab
+            staConnected={device?.wifi.state === "STA_CONNECTED"}
+            onStateChanged={() => void refreshState()}
+          />
         )}
       </main>
+
+      <dialog ref={bannerDialogRef} aria-labelledby="banner-install-title">
+        <h1 id="banner-install-title">Install v{device?.ota?.latestVersion}?</h1>
+        <p>
+          Do not unplug power during the update. The firmware will be verified via SHA-256 and the
+          fan controller will reboot (~15 seconds).
+        </p>
+        <div class="dialog-actions">
+          <button type="button" class="btn" onClick={() => bannerDialogRef.current?.close()}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn btn-primary"
+            onClick={() => void handleConfirmBannerInstall()}
+          >
+            Confirm Update
+          </button>
+        </div>
+      </dialog>
     </div>
   );
 }

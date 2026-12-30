@@ -174,7 +174,7 @@ body {
 
 .tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 0.4rem;
   padding: 0.3rem;
   border-radius: var(--radius);
@@ -184,6 +184,11 @@ body {
 }
 
 .tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
   min-height: 48px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -193,6 +198,13 @@ body {
   font-weight: 600;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease;
+}
+
+.tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 
 .tab[aria-selected="true"] {
@@ -300,6 +312,56 @@ body {
 .banner[data-tone="danger"] {
   background: var(--danger-soft);
   border-color: var(--danger);
+}
+
+.banner[data-tone="info"] {
+  border-color: var(--accent);
+}
+
+.ota-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  margin-block-end: 1rem;
+}
+
+.ota-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.btn-sm {
+  min-height: 40px;
+  padding: 0.4rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.ota-notes {
+  margin: 0 0 0.65rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  font-size: 0.88rem;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 12px;
+  accent-color: var(--accent);
+}
+
+.file-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.file-input-row input[type="file"] {
+  font: inherit;
+  font-size: 0.9rem;
+  color: var(--text);
 }
 
 .banner a {

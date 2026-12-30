@@ -17,6 +17,7 @@ struct RgbColor {
   bool operator!=(const RgbColor& other) const { return !(*this == other); }
 };
 
-RgbColor computeWifiLedColor(WifiRuntimeState state, bool reset_holding, uint32_t now_ms);
+RgbColor computeWifiLedColor(WifiRuntimeState state, bool reset_holding, uint32_t now_ms,
+                             bool ota_flashing = false);
 
 }  // namespace opendraft

@@ -255,6 +255,14 @@ void test_status_led_colors() {
   const RgbColor pulse_low = computeWifiLedColor(WifiRuntimeState::kStaTesting, false, 0);
   const RgbColor pulse_high = computeWifiLedColor(WifiRuntimeState::kStaTesting, false, 500);
   TEST_ASSERT_GREATER_THAN_UINT8(pulse_low.r, pulse_high.r);
+
+  // OTA flashing cue takes priority over normal Wi-Fi color, but yields to reset hold.
+  const RgbColor ota_purple = computeWifiLedColor(WifiRuntimeState::kStaConnected, false, 0, true);
+  const RgbColor ota_cyan = computeWifiLedColor(WifiRuntimeState::kStaConnected, false, 600, true);
+  TEST_ASSERT_TRUE(ota_purple == (RgbColor{24, 0, 32}));
+  TEST_ASSERT_TRUE(ota_cyan == (RgbColor{0, 26, 32}));
+  const RgbColor rst_over_ota = computeWifiLedColor(WifiRuntimeState::kStaConnected, true, 0, true);
+  TEST_ASSERT_TRUE(rst_over_ota == (RgbColor{32, 0, 0}));
 }
 
 int main() {

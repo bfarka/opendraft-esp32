@@ -127,6 +127,7 @@ void test_device_state_and_action_and_error_json() {
   TEST_ASSERT_TRUE(opendraft::encodeDeviceStateJson(view, buf, sizeof(buf), &len));
   TEST_ASSERT_NOT_NULL(std::strstr(buf, "\"version\":\"0.1.0-dev\""));
   TEST_ASSERT_NOT_NULL(std::strstr(buf, "\"available\":false"));
+  TEST_ASSERT_NOT_NULL(std::strstr(buf, "\"ota\":{\"state\":\"IDLE\""));
 
   TEST_ASSERT_TRUE(opendraft::encodeActionResponseJson(true, "SWITCH_AP", "Switching", "opendraft",
                                                        "192.168.4.1", buf, sizeof(buf), &len));
@@ -213,14 +214,79 @@ void test_captive_portal_helpers() {
                                                           "opendraft"));
 }
 
+void test_json_parser_long_strings_and_size_bounds() {
+  char ok_json[320] = {};
+  char long_val[201] = {};
+  std::memset(long_val, 'a', 200);
+  std::snprintf(ok_json, sizeof(ok_json), "{\"s\":\"%s\"}", long_val);
+
+  TestParseState st{};
+  auto cb = [](const char* key, JsonValueType type, const char* /*str_val*/, bool /*bool_val*/,
+               int32_t /*int_val*/, void* ctx) {
+    if (std::strcmp(key, "s") == 0 && type == JsonValueType::kString) {
+      ++static_cast<TestParseState*>(ctx)->count;
+    }
+    return true;
+  };
+  TEST_ASSERT_TRUE(opendraft::parseFlatJsonObject(ok_json, std::strlen(ok_json), cb, &st));
+  TEST_ASSERT_EQUAL_INT(1, st.count);
+
+  char too_long_val[260] = {};
+  std::memset(too_long_val, 'b', 256);
+  char too_long_json[320] = {};
+  std::snprintf(too_long_json, sizeof(too_long_json), "{\"s\":\"%s\"}", too_long_val);
+  TEST_ASSERT_FALSE(
+      opendraft::parseFlatJsonObject(too_long_json, std::strlen(too_long_json), cb, &st));
+}
+
+void test_ota_status_and_config_patch_codec() {
+  opendraft::OtaStatusView view{};
+  view.state = opendraft::OtaState::kUpdateAvailable;
+  std::strcpy(view.current_version, "0.1.0");
+  std::strcpy(view.active_slot, "app0");
+  view.auto_check = true;
+  view.update_available = true;
+  view.banner_visible = true;
+  view.can_install = true;
+  std::strcpy(view.latest_version, "0.1.1");
+  std::strcpy(view.release_notes, "Fix reconnect backoff");
+  std::strcpy(view.release_url, "https://github.com/bfarka/opendraft-esp32/releases/tag/v0.1.1");
+  view.firmware_size = 123456;
+  view.checked_once = true;
+
+  char buf[1024] = {};
+  size_t len = 0;
+  TEST_ASSERT_TRUE(opendraft::encodeOtaStatusJson(view, buf, sizeof(buf), &len));
+  TEST_ASSERT_NOT_NULL(std::strstr(buf, "\"state\":\"UPDATE_AVAILABLE\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(buf, "\"activeSlot\":\"app0\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(buf, "\"latestVersion\":\"0.1.1\""));
+  TEST_ASSERT_NOT_NULL(std::strstr(buf, "\"bannerVisible\":true"));
+
+  bool has_auto = false;
+  bool auto_val = true;
+  const char* err = nullptr;
+  const char* body = R"({"autoCheck":false,"ignored":1})";
+  TEST_ASSERT_TRUE(
+      opendraft::decodeOtaConfigPatchJson(body, std::strlen(body), has_auto, auto_val, &err));
+  TEST_ASSERT_TRUE(has_auto);
+  TEST_ASSERT_FALSE(auto_val);
+
+  const char* bad = R"({"autoCheck":"no"})";
+  TEST_ASSERT_FALSE(
+      opendraft::decodeOtaConfigPatchJson(bad, std::strlen(bad), has_auto, auto_val, &err));
+  TEST_ASSERT_NOT_EQUAL(0, std::strlen(err));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_json_writer_escaping_and_overflow);
   RUN_TEST(test_parse_flat_json_object_valid_and_invalid);
+  RUN_TEST(test_json_parser_long_strings_and_size_bounds);
   RUN_TEST(test_wifi_status_json_never_leaks_passwords);
   RUN_TEST(test_device_state_and_action_and_error_json);
   RUN_TEST(test_scan_list_dedupes_sorts_and_caps);
   RUN_TEST(test_decode_wifi_config_patch_json);
+  RUN_TEST(test_ota_status_and_config_patch_codec);
   RUN_TEST(test_captive_portal_helpers);
   return UNITY_END();
 }

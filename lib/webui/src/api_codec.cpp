@@ -256,6 +256,14 @@ bool encodeDeviceStateJson(const DeviceStateView& view, char* out, size_t cap, s
       .fieldUint("bpm", 0)
       .fieldUint("deviceId", 0)
       .endObject()
+      .key("ota")
+      .beginObject()
+      .fieldString("state", otaStateName(view.ota.state))
+      .fieldBool("updateAvailable", view.ota.update_available)
+      .fieldBool("bannerVisible", view.ota.banner_visible)
+      .fieldString("latestVersion", view.ota.latest_version)
+      .fieldUint("progress", view.ota.progress_percent)
+      .endObject()
       .endObject();
   return finishWriter(w, out_len);
 }
@@ -324,6 +332,74 @@ bool encodeErrorJson(const char* error, char* out, size_t cap, size_t* out_len) 
   JsonWriter w(out, cap);
   w.beginObject().fieldBool("ok", false).fieldString("error", error).endObject();
   return finishWriter(w, out_len);
+}
+
+bool encodeOtaStatusJson(const OtaStatusView& view, char* out, size_t cap, size_t* out_len) {
+  JsonWriter w(out, cap);
+  w.beginObject()
+      .fieldString("state", otaStateName(view.state))
+      .fieldString("currentVersion", view.current_version)
+      .fieldString("activeSlot", view.active_slot)
+      .fieldBool("autoCheck", view.auto_check)
+      .fieldString("skippedVersion", view.skipped_version)
+      .fieldBool("updateAvailable", view.update_available)
+      .fieldBool("bannerVisible", view.banner_visible)
+      .fieldBool("canInstall", view.can_install)
+      .fieldBool("fanRunning", view.fan_running)
+      .fieldString("latestVersion", view.latest_version)
+      .fieldString("releaseNotes", view.release_notes)
+      .fieldString("releaseUrl", view.release_url)
+      .fieldUint("firmwareSize", view.firmware_size)
+      .fieldUint("bytesWritten", view.bytes_written)
+      .fieldUint("totalBytes", view.total_bytes)
+      .fieldUint("progress", view.progress_percent)
+      .fieldString("lastError", view.last_error)
+      .fieldBool("checkedOnce", view.checked_once)
+      .fieldUint("lastCheckAgeMs", view.last_check_age_ms)
+      .endObject();
+  return finishWriter(w, out_len);
+}
+
+namespace {
+
+struct OtaPatchDecodeCtx {
+  bool has_auto_check = false;
+  bool auto_check = true;
+  const char* error = "Invalid JSON payload";
+};
+
+bool onOtaConfigField(const char* key, JsonValueType type, const char* /*str_val*/, bool bool_val,
+                      int32_t /*int_val*/, void* ctx) {
+  auto* d = static_cast<OtaPatchDecodeCtx*>(ctx);
+  if (std::strcmp(key, "autoCheck") == 0) {
+    if (type != JsonValueType::kBool) {
+      d->error = "autoCheck must be a boolean";
+      return false;
+    }
+    d->has_auto_check = true;
+    d->auto_check = bool_val;
+    return true;
+  }
+  return true;
+}
+
+}  // namespace
+
+bool decodeOtaConfigPatchJson(const char* body, size_t len, bool& has_auto_check, bool& auto_check,
+                              const char** error_out) {
+  OtaPatchDecodeCtx ctx{};
+  if (!parseFlatJsonObject(body, len, onOtaConfigField, &ctx)) {
+    if (error_out != nullptr) {
+      *error_out = ctx.error;
+    }
+    return false;
+  }
+  has_auto_check = ctx.has_auto_check;
+  auto_check = ctx.auto_check;
+  if (error_out != nullptr) {
+    *error_out = "";
+  }
+  return true;
 }
 
 bool decodeWifiConfigPatchJson(const char* body, size_t len, WifiConfigPatch& out,

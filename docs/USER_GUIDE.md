@@ -5,7 +5,7 @@ A practical, human-readable guide to building, developing, flashing, setting up,
 > [!NOTE]
 > **Project Status — Living Document**
 >
-> Hardware design, wiring diagrams, feature specifications (`001`–`004`), **both build toolchains**, quality guards (`clang-format`, `cppcheck`, ASan/UBSan/LSan), and GitHub Actions PR reporting are initialized. Firmware implementation comes next, so sections describing **WebUI and everyday riding operation** reflect the approved target behavior and are clearly labeled *(Planned)*. Per [`AGENTS.md`](../AGENTS.md), **this guide is updated on every change/PR**.
+> Hardware design, wiring diagrams, feature specifications (`001`–`005`), **both build toolchains**, quality guards (`clang-format`, `cppcheck`, ASan/UBSan/LSan), Wi-Fi provisioning + WebUI shell, GitHub Releases OTA updates, and GitHub Actions PR reporting are in place. ANT+ HR and AC TRIAC fan control firmware come next, so those sections reflect the approved target behavior and are clearly labeled *(Planned)*. Per [`AGENTS.md`](../AGENTS.md), **this guide is updated on every change/PR**.
 
 ## Contents
 
@@ -13,7 +13,7 @@ A practical, human-readable guide to building, developing, flashing, setting up,
 - [Safety First](#safety-first)
 - [Part 1 — Initial Hardware Assembly & Wiring](#part-1--initial-hardware-assembly--wiring)
 - [Part 2 — Developing, Building & Flashing](#part-2--developing-building--flashing)
-- [Part 3 — First-Time Setup & Using `opendraft-esp32`](#part-3--first-time-setup--using-opendraft-esp32) *(Wi-Fi & WebUI Shell Implemented; Fan/HR Planned)*
+- [Part 3 — First-Time Setup & Using `opendraft-esp32`](#part-3--first-time-setup--using-opendraft-esp32) *(Wi-Fi, WebUI Shell & OTA Updates Implemented; Fan/HR Planned)*
 - [Part 4 — Troubleshooting Quick Reference](#part-4--troubleshooting-quick-reference)
 
 ---
@@ -113,7 +113,7 @@ All features are designed and documented in Markdown specs before firmware code 
 | Path | What Lives Here |
 | --- | --- |
 | `docs/USER_GUIDE.md` | This guide (kept up to date on every change) |
-| `docs/features/` | Feature specs ([`001-ant-plus-hr-receiver.md`](features/001-ant-plus-hr-receiver.md), [`002-fan-output-control.md`](features/002-fan-output-control.md), [`003-hr-control-loop-and-percentile.md`](features/003-hr-control-loop-and-percentile.md), [`004-wifi-config-and-webui.md`](features/004-wifi-config-and-webui.md)) |
+| `docs/features/` | Feature specs ([`001-ant-plus-hr-receiver.md`](features/001-ant-plus-hr-receiver.md), [`002-fan-output-control.md`](features/002-fan-output-control.md), [`003-hr-control-loop-and-percentile.md`](features/003-hr-control-loop-and-percentile.md), [`004-wifi-config-and-webui.md`](features/004-wifi-config-and-webui.md), [`005-ota-firmware-updates.md`](features/005-ota-firmware-updates.md)) |
 | `docs/hardware/` | Detailed wiring guide, BOM, and exact SVG schematic / enclosure layout |
 | `docs/opendraft-features.md` | Comparison against the Go sister project `opendraft` |
 | `AGENTS.md` | Engineering conventions, embedded C++ guidelines & commit rules |
@@ -200,6 +200,28 @@ Automation keeps versions current without risking broken `main` builds:
 - **Weekly per-SDK PRs (`.github/workflows/sdk-updates.yml`):** Runs Mondays at 07:00 UTC (plus manual `workflow_dispatch` with a `dry_run` option). Opens/updates a separate PR (`chore/bump-<sdk>`) for each outdated SDK, tracks `zephyr` to the latest stable patch within `RadiANT`'s compatible minor line (holding back newer minor lines until `RadiANT` supports them), and automatically invokes the reusable quality guard CI (`.github/workflows/ci.yml`) so every update PR gets the full lint, sanitizer, coverage, and dual-MCU build report before you merge.
 - **GitHub Actions & WebUI npm updates (`.github/dependabot.yml`):** Dependabot opens weekly PRs for `.github/workflows/*.yml` action versions (`chore(ci)`) and `webui/` npm dependencies (`chore(webui)`).
 
+### Publishing Releases (GitHub Actions)
+
+`opendraft-esp32` uses **git-tag-only versioning** (`vMAJOR.MINOR.PATCH`) with build-time version injection (`scripts/pio_version.py` reads `OPENDRAFT_VERSION`, defaulting to `0.1.0-dev` locally). No version-bump commits are pushed back to `main`.
+
+Run the **Release** workflow (`.github/workflows/release.yml`) in either of two ways:
+
+1. **GitHub Actions UI (`workflow_dispatch`):** Choose `release_type`:
+   - `fix` — patch bump (e.g. `v0.1.0` → `v0.1.1`)
+   - `release` — minor bump (e.g. `v0.1.1` → `v0.2.0`)
+   - `major` — major bump (e.g. `v0.2.0` → `v1.0.0`)
+   - `custom` — explicit version in `custom_version` (e.g. `0.2.0-rc.1`)
+   Optionally check **draft** to review before publishing and add a 1–2 line **notes_summary** shown inside the ESP32 WebUI update prompt.
+2. **Tag push:** Push a SemVer tag (`git tag -a v0.1.1 -m "Release v0.1.1" && git push origin v0.1.1`).
+
+Every release is gated on the full Quality Guard CI (`.github/workflows/ci.yml`), verifies the ESP32-C6 OTA image fits inside the 1,984 KB dual-slot partition (`no_fs.csv`), and publishes 5 assets:
+
+- `opendraft-esp32-c6-vX.Y.Z.bin` (OTA app image)
+- `opendraft-esp32-c6-vX.Y.Z.factory.bin` (merged USB flashing image)
+- `opendraft-xiao-nrf52840-vX.Y.Z.uf2` (XIAO ANT+ bridge UF2)
+- `manifest.json` (compact metadata consumed by the ESP32-C6)
+- `SHA256SUMS.txt`
+
 ### Quality Guards & PR Failure Reporting
 
 Every pull request triggers `.github/workflows/ci.yml` (`lint`, `webui`, `esp32-c6`, `xiao-nrf52840`, and `pr-report`). On every run it updates a single sticky PR comment summarizing pass/fail status, **`lib/` and `webui/src/` line & branch test coverage** (with collapsible per-file tables), and collapsible failure log tails whenever any check fails.
@@ -232,7 +254,7 @@ Every pull request triggers `.github/workflows/ci.yml` (`lint`, `webui`, `esp32-
 
 ## Part 3 — First-Time Setup & Using `opendraft-esp32`
 
-> *Section 1 (Wi-Fi Provisioning & WebUI Shell) is **Implemented**. Sections 2–4 (ANT+ HR & AC TRIAC Fan Control) describe the planned target behavior from specs [`001`](features/001-ant-plus-hr-receiver.md)–[`003`](features/003-hr-control-loop-and-percentile.md).*
+> *Sections 1 (Wi-Fi Provisioning & WebUI Shell) and 2 (OTA Firmware Updates) are **Implemented**. Sections 3–5 (ANT+ HR & AC TRIAC Fan Control) describe the planned target behavior from specs [`001`](features/001-ant-plus-hr-receiver.md)–[`003`](features/003-hr-control-loop-and-percentile.md).*
 
 ### 1. First Boot & Wi-Fi Setup *(Implemented)*
 
@@ -251,16 +273,40 @@ Every pull request triggers `.github/workflows/ci.yml` (`lint`, `webui`, `esp32-
 | Slow blue / amber pulse | Fallback AP mode (saved Wi-Fi unreachable) |
 | Pulsing amber | Connecting to or testing Wi-Fi / switching modes |
 | Steady soft green | Connected to home Wi-Fi (LAN) |
+| Pulsing purple / cyan | OTA firmware update flashing or verifying (do not unplug power!) |
 | Fast red / white blink | `BOOT` (`GPIO9`) held — keep holding for 5s Wi-Fi reset |
 
-6. **Local WebUI Development (no hardware needed):** Run `make dev-webui` to preview the dashboard and Wi-Fi setup UI at `http://localhost:5173` backed by a stateful mock ESP32 API (use password `wrong` to simulate auth failure, or SSID `OfflineNet` to simulate missing network).
+6. **Local WebUI Development (no hardware needed):** Run `make dev-webui` to preview the dashboard, Wi-Fi setup UI, and OTA update flow at `http://localhost:5173` backed by a stateful mock ESP32 API (use password `wrong` to simulate auth failure, or SSID `OfflineNet` to simulate missing network).
 
-### 2. Pairing Your ANT+ Heart Rate Strap
+### 2. Over-the-Air (OTA) Firmware Updates *(Implemented)*
+
+Once installed inside its sealed enclosure, you can update the `ESP32-C6` directly from the WebUI without removing the board:
+
+- **Automatic checks (user-confirmed):** When connected to home Wi-Fi (`STA` mode), the controller checks GitHub Releases `manifest.json` ~20 seconds after connecting and every 6 hours thereafter (toggleable in the **Updates** tab). It **never installs or reboots automatically**.
+- **Global update prompt:** When a newer stable release is found, a banner appears at the top of every tab with:
+  - **Update Now** — opens a confirmation dialog warning not to unplug power, downloads the `.bin` over HTTPS (verified via Mozilla CA bundle, GitHub host allowlist, exact byte size, ESP32-C6 chip header, and SHA-256 digest), flashes the inactive A/B slot (`app0`/`app1`), and reboots (~15s).
+  - **Not Now** — hides the banner for the current browser session.
+  - **Skip vX.Y.Z** — persists in NVS (`od_ota`) to silence prompts until a newer release is published (still installable anytime from the **Updates** tab).
+- **Manual `.bin` upload (offline / dev builds):** On the **Updates** tab, upload any compiled ESP32-C6 OTA `firmware.bin` (not `.factory.bin`). Works even in Standalone AP mode and allows downgrades, reinstalls, or `-dev` builds.
+- **Safety interlock:** Both GitHub OTA and manual upload are refused (`409 Conflict`) while the fan is running.
+- **Rollback safety:** After reboot, the controller marks the new slot valid once Wi-Fi and the HTTP server initialize cleanly.
+- **OTA preferences isolation:** Holding `BOOT` (`GPIO9`) for 5 seconds resets only Wi-Fi settings (`od_wifi`), keeping `od_ota` settings intact.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/ota` | Full OTA status, active slot (`app0`/`app1`), available release, progress & config |
+| `POST /api/ota/check` | Trigger an immediate background GitHub Releases check |
+| `POST /api/ota/install` | Approve download & installation of the discovered release |
+| `POST /api/ota/skip` | Persist `skippedVersion` in NVS to mute the banner |
+| `POST /api/ota/config` | Update `{ "autoCheck": true \| false }` |
+| `POST /api/ota/upload` | Stream a raw `application/octet-stream` ESP32-C6 `.bin` image |
+
+### 3. Pairing Your ANT+ Heart Rate Strap
 
 - **Zero-config wildcard mode (default, `Device ID = 0`):** Wet the electrodes, put on your ANT+ chest or arm strap, and wait a few seconds. The `XIAO nRF52840` automatically transitions `SEARCHING` → `LOCKED` and live BPM appears in the WebUI.
 - **Locking to one strap (optional):** If you ride near other cyclists or have multiple straps, enter or save your strap's 16-bit ANT+ **Device ID** in the WebUI. It is stored in `ESP32-C6` flash (NVS) and pushed to the `XIAO` via `SET_ID,<device_id>`.
 
-### 3. Everyday Indoor Riding
+### 4. Everyday Indoor Riding
 
 - **Safe boot default:** On power-up, the fan stays **STOPPED** (`0%`) while still showing live heart rate so you can verify your strap before the fan spins up.
 - **Start / Stop:** Tap **START FAN** to enable output and **STOP FAN** when cooling down.
@@ -270,7 +316,7 @@ Every pull request triggers `.github/workflows/ci.yml` (`lint`, `webui`, `esp32-
 - **Smooth, non-jerky response:** Instant BPM spikes are smoothed by a **120-second rolling 80th-percentile window** (zero heap allocations). The default linear curve ramps from **`120 bpm → 15%`** up to **`165 bpm → 100%`**, rate-limited (`500 ms` minimum interval, `2%` deadband) with minimum starting-speed protection so your fan never stalls.
 - **Automatic safety shutoff:** If no ANT+ heart rate data arrives for **`10 seconds`**, the rolling HR window clears and the fan turns off cleanly (`0%`).
 
-### 4. Tuning Curve & Local HTTP API
+### 5. Tuning Curve & Local HTTP API
 
 All settings (`MinHR`, `MaxHR`, `MinSpeed`, `MaxSpeed`, `WindowSeconds`, `Percentile`, and ANT+ `Device ID`) persist in `ESP32-C6` NVS across reboots and are editable from the WebUI or via the local REST/SSE API:
 
@@ -304,5 +350,5 @@ All settings (`MinHR`, `MaxHR`, `MinSpeed`, `MaxSpeed`, `WindowSeconds`, `Percen
 - [README.md](../README.md) — Project overview & safety notice
 - [AGENTS.md](../AGENTS.md) — Contributor & AI agent workflow conventions
 - [Hardware & Wiring Guide](hardware/esp32-c6-ac-dimmer-wiring.md) — Authoritative BOM, pin tables, clearances & commissioning checklist
-- [Feature Specifications](features/README.md) — Detailed specs for features `001`–`004`
+- [Feature Specifications](features/README.md) — Detailed specs for features `001`–`005`
 - [opendraft Feature Reference](opendraft-features.md) — Mapping from the Go `opendraft` sister project

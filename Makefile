@@ -103,6 +103,7 @@ lint-cpp: format-check-cpp ## Run C/C++ formatting, cppcheck static analysis, an
 		--error-exitcode=1 \
 		-I lib/opendraft_core/include \
 		-I lib/config/include \
+		-I lib/ota/include \
 		-I lib/wifi/include \
 		-I lib/webui/include \
 		$(C_CPP_DIRS)

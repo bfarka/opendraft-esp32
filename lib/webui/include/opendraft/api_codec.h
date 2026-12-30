@@ -1,5 +1,6 @@
 #pragma once
 
+#include <opendraft/ota_state_machine.h>
 #include <opendraft/wifi_config.h>
 #include <opendraft/wifi_state_machine.h>
 
@@ -36,6 +37,7 @@ struct DeviceStateView {
   WifiRuntimeState wifi_state = WifiRuntimeState::kApStandalone;
   WifiHardwareSnapshot hw{};
   const char* active_ip = kApIpAddress;
+  OtaSummaryView ota{};
 };
 
 const char* wifiScanStatusName(WifiScanStatus status);
@@ -55,6 +57,11 @@ bool encodeActionResponseJson(bool ok, const char* action, const char* message, 
                               const char* ap_ip, char* out, size_t cap, size_t* out_len);
 
 bool encodeErrorJson(const char* error, char* out, size_t cap, size_t* out_len);
+
+bool encodeOtaStatusJson(const OtaStatusView& view, char* out, size_t cap, size_t* out_len);
+
+bool decodeOtaConfigPatchJson(const char* body, size_t len, bool& has_auto_check, bool& auto_check,
+                              const char** error_out);
 
 bool decodeWifiConfigPatchJson(const char* body, size_t len, WifiConfigPatch& out,
                                const char** error_out);

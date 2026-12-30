@@ -1,3 +1,4 @@
+#include <opendraft/ota_config.h>
 #include <opendraft/wifi_config.h>
 #include <unity.h>
 
@@ -154,6 +155,19 @@ void test_apply_patch_preserves_and_clears_passwords() {
   TEST_ASSERT_EQUAL(ConfigError::kInvalidHostname, res3.error);
 }
 
+void test_default_ota_config_and_version_validation() {
+  const opendraft::OtaConfig cfg = opendraft::defaultOtaConfig();
+  TEST_ASSERT_TRUE(cfg.auto_check);
+  TEST_ASSERT_EQUAL_STRING("", cfg.skipped_version);
+
+  TEST_ASSERT_TRUE(opendraft::isValidVersionString("0.1.0"));
+  TEST_ASSERT_TRUE(opendraft::isValidVersionString("0.2.0-rc.1+build.4"));
+  TEST_ASSERT_FALSE(opendraft::isValidVersionString(nullptr));
+  TEST_ASSERT_FALSE(opendraft::isValidVersionString(""));
+  TEST_ASSERT_FALSE(opendraft::isValidVersionString("0.1.0 bad"));
+  TEST_ASSERT_FALSE(opendraft::isValidVersionString("123456789012345678901234567890123"));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_default_wifi_config_is_valid_open_ap);
@@ -163,5 +177,6 @@ int main() {
   RUN_TEST(test_hostname_normalization_and_validation);
   RUN_TEST(test_validate_wifi_config_errors);
   RUN_TEST(test_apply_patch_preserves_and_clears_passwords);
+  RUN_TEST(test_default_ota_config_and_version_validation);
   return UNITY_END();
 }

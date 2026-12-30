@@ -3,13 +3,14 @@
 #include <Arduino.h>
 #include <esp_http_server.h>
 
+#include "ota_manager.h"
 #include "wifi_manager.h"
 
 namespace opendraft {
 
 class HttpServer {
  public:
-  explicit HttpServer(WifiManager& wifi);
+  HttpServer(WifiManager& wifi, OtaManager& ota);
 
   bool start();
   void stop();
@@ -24,9 +25,16 @@ class HttpServer {
   static esp_err_t handlePostScan(httpd_req_t* req);
   static esp_err_t handleGetScan(httpd_req_t* req);
   static esp_err_t handlePostReset(httpd_req_t* req);
+  static esp_err_t handleGetOta(httpd_req_t* req);
+  static esp_err_t handlePostOtaCheck(httpd_req_t* req);
+  static esp_err_t handlePostOtaInstall(httpd_req_t* req);
+  static esp_err_t handlePostOtaSkip(httpd_req_t* req);
+  static esp_err_t handlePostOtaConfig(httpd_req_t* req);
+  static esp_err_t handlePostOtaUpload(httpd_req_t* req);
   static esp_err_t handleStaticOrCaptive(httpd_req_t* req);
 
   WifiManager& wifi_;
+  OtaManager& ota_;
   httpd_handle_t server_ = nullptr;
 };
 

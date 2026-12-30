@@ -12,6 +12,51 @@ export type WifiRuntimeState =
 export type StaTestStatus = "IDLE" | "TESTING" | "SUCCEEDED" | "FAILED";
 export type WifiScanStatus = "IDLE" | "SCANNING" | "DONE";
 
+export type OtaState =
+  | "IDLE"
+  | "CHECKING"
+  | "UP_TO_DATE"
+  | "UPDATE_AVAILABLE"
+  | "DOWNLOADING"
+  | "UPLOADING"
+  | "VERIFYING"
+  | "REBOOTING"
+  | "ERROR";
+
+export interface OtaSummaryDto {
+  state: OtaState;
+  updateAvailable: boolean;
+  bannerVisible: boolean;
+  latestVersion: string;
+  progress: number;
+}
+
+export interface OtaStatusDto {
+  state: OtaState;
+  currentVersion: string;
+  activeSlot: string;
+  autoCheck: boolean;
+  skippedVersion: string;
+  updateAvailable: boolean;
+  bannerVisible: boolean;
+  canInstall: boolean;
+  fanRunning: boolean;
+  latestVersion: string;
+  releaseNotes: string;
+  releaseUrl: string;
+  firmwareSize: number;
+  bytesWritten: number;
+  totalBytes: number;
+  progress: number;
+  lastError: string;
+  checkedOnce: boolean;
+  lastCheckAgeMs: number;
+}
+
+export interface OtaConfigPatch {
+  autoCheck?: boolean;
+}
+
 export interface DeviceStateDto {
   version: string;
   uptimeMs: number;
@@ -39,6 +84,7 @@ export interface DeviceStateDto {
     bpm: number;
     deviceId: number;
   };
+  ota: OtaSummaryDto;
 }
 
 export interface StaTestDto {

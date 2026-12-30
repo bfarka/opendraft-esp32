@@ -2,10 +2,19 @@
 
 namespace opendraft {
 
-RgbColor computeWifiLedColor(WifiRuntimeState state, bool reset_holding, uint32_t now_ms) {
+RgbColor computeWifiLedColor(WifiRuntimeState state, bool reset_holding, uint32_t now_ms,
+                             bool ota_flashing) {
   if (reset_holding) {
     const bool phase = ((now_ms / 100U) % 2U) == 0U;
     return phase ? RgbColor{32, 0, 0} : RgbColor{24, 24, 24};
+  }
+
+  if (ota_flashing) {
+    const uint32_t pos = now_ms % 1200U;
+    const uint32_t tri = pos < 600U ? pos : (1200U - pos);  // 0..600
+    const auto r = static_cast<uint8_t>((24U * (600U - tri)) / 600U);
+    const auto g = static_cast<uint8_t>((26U * tri) / 600U);
+    return RgbColor{r, g, 32};
   }
 
   switch (state) {
