@@ -189,7 +189,7 @@ jobs:
           merge-multiple: true
 
       - name: Build summary and update sticky PR comment
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           LINT_RESULT: ${{ needs.lint.result }}
           ESP32_RESULT: ${{ needs.esp32-c6.result }}
