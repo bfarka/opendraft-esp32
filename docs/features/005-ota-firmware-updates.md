@@ -17,8 +17,9 @@ As an indoor cyclist maintaining `opendraft-esp32`, I want to cut `fix` (`patch`
 ### GitHub Releases & Versioning
 
 - [x] Inject `OPENDRAFT_VERSION` at build time via `scripts/pio_version.py` (defaulting to `0.1.0-dev` locally) without committing version-bump commits to `main`.
-- [x] Provide `.github/workflows/release.yml` triggered by manual `workflow_dispatch` (`fix`, `release`, `major`, `custom`, optional `draft` flag and `notes_summary`) and by pushing SemVer tags (`v*.*.*`).
-- [x] Gate every release on full CI (`.github/workflows/ci.yml`: `lint`, `webui`, `esp32-c6`, `xiao-nrf52840`).
+- [x] Provide `.github/workflows/release.yml` triggered automatically on push/merge to the dedicated `release` branch (using Conventional Commits bump inference: `!`/`BREAKING CHANGE:` → `major`, `feat` → `minor`, `fix`/`perf`/`revert`/`chore(deps)` → `patch`; non-releasable commits skipped cleanly), plus manual `workflow_dispatch` (`fix`, `release`, `major`, `custom`, optional `draft` flag and `notes_summary`) and SemVer tag pushes (`v*.*.*`).
+- [x] Gate every release on full CI (`.github/workflows/ci.yml`: `lint`, `webui`, `esp32-c6`, `xiao-nrf52840`), with `ci.yml` also running on PRs targeting `release`, and defer git tag creation until a draft release is published.
+- [x] Resolve the previous release baseline using stable SemVer tags only (`latest-stable-tag`), ignoring prerelease tags (`-rc`, `-beta`, etc.) during commit analysis and notes generation.
 - [x] Publish 5 release assets on public GitHub Releases:
   - `opendraft-esp32-c6-vX.Y.Z.bin` (OTA image, verified ≤ 1,984 KB)
   - `opendraft-esp32-c6-vX.Y.Z.factory.bin` (merged USB image for fresh flashing)
@@ -49,7 +50,7 @@ As an indoor cyclist maintaining `opendraft-esp32`, I want to cut `fix` (`patch`
 
 - **Build-Time Versioning & Release Helpers (`scripts/`):**
   - `scripts/pio_version.py` — PlatformIO pre-script reading `OPENDRAFT_VERSION` (default `0.1.0-dev`).
-  - `scripts/release_helper.py` (+ `scripts/test_release_helper.py`) — SemVer bump calculator, commit note summarizer, `manifest.json` generator, and `SHA256SUMS.txt` writer with strict OTA slot size enforcement.
+  - `scripts/release_helper.py` (+ `scripts/test_release_helper.py`) — stable SemVer tag selection (`latest-stable-tag`), Conventional Commits bump inference (`infer-bump`), SemVer bump calculator, commit note summarizer, `manifest.json` generator, and `SHA256SUMS.txt` writer with strict OTA slot size enforcement.
 - **Pure C++17 Domain Libraries (`lib/`):**
   - `lib/config/include/opendraft/ota_config.h` — `OtaConfig` and `OtaConfigStore` interface.
   - `lib/ota/` — `semver`, `ota_manifest`, and `ota_state_machine` (zero Arduino/ESP-IDF headers, zero heap).

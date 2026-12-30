@@ -204,15 +204,22 @@ Automation keeps versions current without risking broken `main` builds:
 
 `opendraft-esp32` uses **git-tag-only versioning** (`vMAJOR.MINOR.PATCH`) with build-time version injection (`scripts/pio_version.py` reads `OPENDRAFT_VERSION`, defaulting to `0.1.0-dev` locally). No version-bump commits are pushed back to `main`.
 
-Run the **Release** workflow (`.github/workflows/release.yml`) in either of two ways:
+1. **Automated release via the `release` branch (primary):** Daily PRs, Dependabot updates, and SDK updates merge to `main` without triggering ESP32-C6 OTA prompts. When you are ready to ship, open and merge a PR from **`main` → `release`** (or push directly to `release`). Pull requests targeting `release` run the full Quality Guard CI (`.github/workflows/ci.yml`), and merging to `release` automatically triggers `.github/workflows/release.yml`, which inspects non-merge commits since the last stable `v*.*.*` tag (ignoring prerelease tags) and publishes immediately:
 
-1. **GitHub Actions UI (`workflow_dispatch`):** Choose `release_type`:
-   - `fix` — patch bump (e.g. `v0.1.0` → `v0.1.1`)
-   - `release` — minor bump (e.g. `v0.1.1` → `v0.2.0`)
-   - `major` — major bump (e.g. `v0.2.0` → `v1.0.0`)
-   - `custom` — explicit version in `custom_version` (e.g. `0.2.0-rc.1`)
-   Optionally check **draft** to review before publishing and add a 1–2 line **notes_summary** shown inside the ESP32 WebUI update prompt.
-2. **Tag push:** Push a SemVer tag (`git tag -a v0.1.1 -m "Release v0.1.1" && git push origin v0.1.1`).
+   | Conventional Commit | Version Bump |
+   | --- | --- |
+   | `!` in header (e.g. `feat!:`, `fix(ota)!:`) or `BREAKING CHANGE:` / `BREAKING-CHANGE:` footer | **`major`** (e.g. `v0.1.3` → `v1.0.0`) |
+   | `feat:` / `feat(<scope>):` | **`release` / minor** (e.g. `v0.1.3` → `v0.2.0`) |
+   | `fix:`, `perf:`, `revert:`, GitHub `Revert "..."`, or `chore(deps):` | **`fix` / patch** (e.g. `v0.1.3` → `v0.1.4`) |
+   | `docs:`, `test:`, `style:`, `refactor:` (without `!`), `build:`, `ci:`, `chore:`, `chore(ci):`, `chore(webui):`, or non-conventional commits | **Skipped** (green run summary, no tag or release) |
+
+   If `HEAD` already points to a stable `v*.*.*` tag, the workflow also skips cleanly.
+
+2. **Manual overrides:**
+   - **GitHub Actions UI (`workflow_dispatch`):** Choose `release_type` (`fix`, `release`, `major`, or `custom` with `custom_version`, e.g. `0.2.0-rc.1`). Optionally check **draft** to review before publishing (the git tag is only created when you click **Publish release** in GitHub) and add a 1–2 line **notes_summary** shown inside the ESP32 WebUI update prompt.
+   - **Tag push:** Push a SemVer tag (`git tag -a v0.1.1 -m "Release v0.1.1" && git push origin v0.1.1`).
+
+3. **One-time `release` branch setup & protection:** Create `release` from `main` once (`git checkout -b release origin/main && git push -u origin release`) — pushing it for the first time will trigger the initial automated release if releasable commits exist. In GitHub repository settings, consider protecting `release` (require pull requests + passing Quality Guard checks, and block force-pushes).
 
 Every release is gated on the full Quality Guard CI (`.github/workflows/ci.yml`), verifies the ESP32-C6 OTA image fits inside the 1,984 KB dual-slot partition (`no_fs.csv`), and publishes 5 assets:
 

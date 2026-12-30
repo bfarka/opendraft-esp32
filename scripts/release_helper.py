@@ -14,6 +14,9 @@ import sys
 DEFAULT_MAX_OTA_BYTES = 0x1F0000  # 2,031,616 bytes (1,984 KB on no_fs.csv)
 MAX_NOTES_LEN = 200
 SEMVER_RE = re.compile(r"^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?$")
+CONVENTIONAL_RE = re.compile(r"^([A-Za-z]+)(?:\(([^)]+)\))?(!)?:\s+(.+)$")
+BREAKING_FOOTER_RE = re.compile(r"(?m)^BREAKING[ -]CHANGE:\s*")
+GITHUB_REVERT_RE = re.compile(r'^Revert\s+"', re.IGNORECASE)
 
 
 def parse_semver(raw: str) -> tuple[int, int, int, str]:
@@ -47,6 +50,112 @@ def highest_stable_version(tags: list[str]) -> tuple[int, int, int]:
         if candidate > best:
             best = candidate
     return best
+
+
+def latest_stable_tag(tags: list[str], exclude: str = "") -> str:
+    norm_exclude = exclude.strip()
+    if norm_exclude:
+        try:
+            emaj, emin, epat, epre = parse_semver(norm_exclude)
+            norm_exclude = f"v{emaj}.{emin}.{epat}" + (f"-{epre}" if epre else "")
+        except ValueError:
+            pass
+
+    best: tuple[int, int, int] | None = None
+    for tag in tags:
+        s = tag.strip()
+        if not s:
+            continue
+        try:
+            major, minor, patch, pre = parse_semver(s)
+        except ValueError:
+            continue
+        if pre:
+            continue
+        norm_tag = f"v{major}.{minor}.{patch}"
+        if norm_exclude and norm_tag == norm_exclude:
+            continue
+        candidate = (major, minor, patch)
+        if best is None or candidate > best:
+            best = candidate
+
+    if best is None:
+        return ""
+    return f"v{best[0]}.{best[1]}.{best[2]}"
+
+
+def parse_commit_records(raw: str) -> list[tuple[str, str]]:
+    records: list[tuple[str, str]] = []
+    for chunk in raw.split("\x1e"):
+        if not chunk.strip():
+            continue
+        if "\x1f" in chunk:
+            subject, body = chunk.split("\x1f", 1)
+        else:
+            subject, body = chunk, ""
+        subject = subject.strip()
+        if not subject:
+            continue
+        records.append((subject, body.strip()))
+    return records
+
+
+def infer_bump_from_commits(records: list[tuple[str, str]]) -> dict[str, object]:
+    commit_count = 0
+    breaking_count = 0
+    feat_count = 0
+    fix_count = 0
+    deps_count = 0
+    ignored_count = 0
+
+    for subject, body in records:
+        clean_subject = subject.strip()
+        if not clean_subject:
+            continue
+        commit_count += 1
+        has_breaking_footer = bool(BREAKING_FOOTER_RE.search(body))
+
+        match = CONVENTIONAL_RE.match(clean_subject)
+        if match:
+            ctype = match.group(1).lower()
+            scope = (match.group(2) or "").strip().lower()
+            bang = bool(match.group(3))
+            if bang or has_breaking_footer:
+                breaking_count += 1
+            elif ctype == "feat":
+                feat_count += 1
+            elif ctype in {"fix", "perf", "revert"}:
+                fix_count += 1
+            elif ctype == "chore" and scope == "deps":
+                deps_count += 1
+            else:
+                ignored_count += 1
+        else:
+            if has_breaking_footer:
+                breaking_count += 1
+            elif GITHUB_REVERT_RE.match(clean_subject):
+                fix_count += 1
+            else:
+                ignored_count += 1
+
+    if breaking_count > 0:
+        release_type = "major"
+    elif feat_count > 0:
+        release_type = "release"
+    elif fix_count > 0 or deps_count > 0:
+        release_type = "fix"
+    else:
+        release_type = "none"
+
+    return {
+        "release_type": release_type,
+        "commit_count": commit_count,
+        "breaking_count": breaking_count,
+        "feat_count": feat_count,
+        "fix_count": fix_count,
+        "deps_count": deps_count,
+        "ignored_count": ignored_count,
+    }
 
 
 def compute_next_version(
@@ -167,6 +276,21 @@ def build_manifest_and_checksums(
     return manifest
 
 
+def _cmd_latest_stable_tag(args: argparse.Namespace) -> int:
+    tags = sys.stdin.read().splitlines() if args.tags_stdin else []
+    tag = latest_stable_tag(tags, exclude=args.exclude)
+    if tag:
+        print(tag)
+    return 0
+
+
+def _cmd_infer_bump(args: argparse.Namespace) -> int:
+    raw = sys.stdin.read() if args.records_stdin else ""
+    result = infer_bump_from_commits(parse_commit_records(raw))
+    print(json.dumps(result))
+    return 0
+
+
 def _cmd_next_version(args: argparse.Namespace) -> int:
     tags: list[str] = []
     if args.latest_tag:
@@ -204,6 +328,17 @@ def _cmd_manifest(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_latest = sub.add_parser("latest-stable-tag", help="Find highest stable SemVer tag")
+    p_latest.add_argument("--exclude", default="")
+    p_latest.add_argument("--tags-stdin", action="store_true")
+    p_latest.set_defaults(func=_cmd_latest_stable_tag)
+
+    p_infer = sub.add_parser(
+        "infer-bump", help="Infer SemVer bump type from Conventional Commits"
+    )
+    p_infer.add_argument("--records-stdin", action="store_true")
+    p_infer.set_defaults(func=_cmd_infer_bump)
 
     p_next = sub.add_parser("next-version", help="Compute next SemVer version/tag")
     p_next.add_argument("--release-type", required=True, choices=["fix", "release", "major", "custom"])
