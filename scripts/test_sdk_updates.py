@@ -130,6 +130,31 @@ class SdkUpdatesTest(unittest.TestCase):
     self.assertIn("Update available", table)
     self.assertIn("Up to date", table)
 
+  def test_select_compatible_zephyr_release_holds_back_minor(self) -> None:
+    releases = [
+        {"tag_name": "v4.5.2-rc1", "prerelease": True, "draft": False, "html_url": "https://u/rc"},
+        {"tag_name": "v4.5.1", "prerelease": False, "draft": False, "html_url": "https://u/451"},
+        {"tag_name": "v4.4.4", "prerelease": False, "draft": True, "html_url": "https://u/444d"},
+        {"tag_name": "v4.4.3", "prerelease": False, "draft": False, "html_url": "https://u/443"},
+        {"tag_name": "v4.4.2", "prerelease": False, "draft": False, "html_url": "https://u/442"},
+    ]
+    tag, url, note = sdk_updates.select_compatible_zephyr_release(
+        releases, "Zephyr 4.4.2 (NCS v3.4.3)"
+    )
+    self.assertEqual(tag, "v4.4.3")
+    self.assertEqual(url, "https://u/443")
+    self.assertIn("held back", note)
+    self.assertIn("v4.5.1", note)
+
+    tag2, _, note2 = sdk_updates.select_compatible_zephyr_release(
+        releases, "Zephyr 4.5.0 (NCS v3.5.0)"
+    )
+    self.assertEqual(tag2, "v4.5.1")
+    self.assertNotIn("held back", note2)
+
+    tag3, _, _ = sdk_updates.select_compatible_zephyr_release(releases, None)
+    self.assertEqual(tag3, "v4.5.1")
+
 
 if __name__ == "__main__":
   unittest.main()
