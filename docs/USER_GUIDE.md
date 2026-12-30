@@ -1,0 +1,230 @@
+# `opendraft-esp32` User Guide
+
+A practical, human-readable guide to building, developing, flashing, setting up, and riding with `opendraft-esp32` — an open-source, zero-cloud indoor cycling fan controller that adjusts a standard **230V AC fan** from your **ANT+ heart rate strap**.
+
+> [!NOTE]
+> **Project Status — Living Document (Pre-Code)**
+>
+> Hardware design, wiring diagrams, and feature specifications (`001`–`004`) are complete. Firmware implementation comes next, so sections describing **firmware, WebUI, and everyday operation** reflect the approved target behavior and are clearly labeled *(Planned)*. Per [`AGENTS.md`](../AGENTS.md), **this guide is updated on every change/PR**.
+
+## Contents
+
+- [How It Works](#how-it-works)
+- [Safety First](#safety-first)
+- [Part 1 — Initial Hardware Assembly & Wiring](#part-1--initial-hardware-assembly--wiring)
+- [Part 2 — Developing, Building & Flashing](#part-2--developing-building--flashing)
+- [Part 3 — First-Time Setup & Using `opendraft-esp32`](#part-3--first-time-setup--using-opendraft-esp32) *(Planned)*
+- [Part 4 — Troubleshooting Quick Reference](#part-4--troubleshooting-quick-reference)
+
+---
+
+## How It Works
+
+Instead of requiring a Raspberry Pi, laptop, cloud service, or smart fan, `opendraft-esp32` puts everything inside one compact insulated box wired inline between a wall outlet and a normal 230V AC fan:
+
+```text
+ANT+ HR Strap (chest/arm)
+   │  2.457 GHz ANT+ (Device Type 120 / Ch 57) — NO BLE at launch
+   ▼
+Seeed Studio XIAO nRF52840   (dedicated ANT+ HRM receiver)
+   │  3.3V UART (115200 8N1: D6 TX → GPIO2 RX, GPIO3 TX → D7 RX)
+   ▼
+ESP32-C6-DevKitM-1-N4        (120s 80th-percentile smoothing, curve, Wi-Fi WebUI, NVS)
+   │  3.3V Logic (Z-C on GPIO6, PSM on GPIO7)
+   ▼
+1ch AC TRIAC Dimmer (1001-0001)   (opto-isolated leading-edge phase-cut)
+   │  230V AC 50 Hz (switched Live + Neutral; PE straight-through)
+   ▼
+Standard Inductive 230V AC Fan (~30–100 W)
+```
+
+Everything stays on your local network with zero cloud dependencies. Power comes from a single miniature `Mean Well IRM-05-5` AC/DC module inside the enclosure.
+
+---
+
+## Safety First
+
+> [!CAUTION]
+> **READ BEFORE TOUCHING MAINS VOLTAGE OR POWERING UP**
+>
+> - **230V AC mains electricity is lethal.** All mains wiring, fusing, strain relief, and enclosure assembly must be performed by a **qualified, licensed electrician** following local electrical codes (e.g., VDE / IEC).
+> - **Never connect USB-C or an SWD debugger while 230V AC mains is plugged in.** Always unplug mains and lift the socketed `ESP32-C6` and/or `XIAO nRF52840` out of their female headers before flashing.
+> - **3.3V logic ONLY on both MCUs.** Power the dimmer module's `VCC` from `3V3`, **never `5V`**. Neither `ESP32-C6` nor `XIAO nRF52840` GPIOs are 5V-tolerant.
+> - **Use only compatible inductive AC fans** (shaded-pole / PSC / universal AC motors). Do **not** plug in BLDC, inverter, electronically commutated (EC), or smart fans with built-in electronic power supplies.
+> - **Never connect AC Protective Earth (`PE`) to DC `GND`.**
+> - Provided **"AS IS"** with no warranty under the [MIT License](../LICENSE).
+
+---
+
+## Part 1 — Initial Hardware Assembly & Wiring
+
+For exact pin tables, complete BOM quantities, and the full multimeter commissioning checklist, see the dedicated **[Hardware & Wiring Guide](hardware/esp32-c6-ac-dimmer-wiring.md)**.
+
+### What You Need
+
+| Category | Parts |
+| --- | --- |
+| **Core Boards & Modules** | `Seeed Studio XIAO nRF52840` (no headers), `ESP32-C6-DevKitM-1-N4`, `Mean Well IRM-05-5` (85–305V AC → 5V DC / 1 A), `1ch AC TRIAC Dimmer (1001-0001)` (`Z-C` + `PSM`), `UP 1160EP2` double-sided perfboard (160×100 mm) |
+| **Safety & Enclosure** | Inline `T2A 250V` slow-blow 5×20 mm fuse + enclosed holder, 3× `WAGO 221-413` lever connectors (+ ferrules for stranded wire), optional `S10K275`/`S10K300` MOV surge clamp, insulated flame-retardant IP20+ enclosure, 2× cable glands, nylon M3 standoffs |
+| **Socketing & Extras** | 2.54 mm female pin headers for `ESP32-C6` (`J1`/`J3`), 2.54 mm `1×7` male **and** female headers (2 pairs) for `XIAO nRF52840`, optional `100 µF` + `100 nF` decoupling caps on the 5V DC rail |
+
+### Wiring Schematic & Physical Layout
+
+- **Authoritative Schematic** (exact pin labels & safety callouts):
+
+![ESP32-C6 + XIAO nRF52840 AC TRIAC Dimmer Wiring Schematic](hardware/esp32-c6-ac-dimmer-wiring.svg)
+
+- **Top-Down Enclosure & Perfboard Layout** (physical separation of AC load vs. DC perfboard):
+
+![Physical Enclosure & Perfboard Assembly Layout](hardware/esp32-c6-ac-dimmer-layout.svg)
+
+### Step-by-Step Build Order
+
+1. **Prepare the `UP 1160EP2` perfboard (unpowered):**
+   - Place the `IRM-05-5` at one short edge so its AC pins (`AC/L`, `AC/N`) face outward toward the AC side and its DC pins (`+V`, `-V`) face inward toward the MCUs.
+   - Because `UP 1160EP2` is double-sided, **drill or scrape away all unused copper pads** around and between `AC/L`, `AC/N`, and the low-voltage area to maintain at least **6.4 mm (ideally ≥ 8 mm)** creepage and clearance on both sides.
+   - Solder the `1×7` male headers onto the `XIAO nRF52840` (supplied without headers), then solder matching female socket headers onto the perfboard for **both** the `XIAO nRF52840` and the `ESP32-C6-DevKitM-1-N4`. This lets you lift either board out cleanly for safe USB-C/SWD flashing.
+2. **Wire the low-voltage DC & signal side:**
+   - **Shared `5V` & `GND`:** `IRM-05-5 Pin 4 (+V)` → `ESP32-C6 J1-14 (5V)` and `XIAO 5V (Pin 14)`; `IRM-05-5 Pin 3 (-V)` → `ESP32-C6 GND` and `XIAO GND (Pin 13)` and Dimmer `GND`. (Optionally add `100 µF` + `100 nF` across `5V`–`GND`.)
+   - **ANT+ UART bridge (direct 3.3V TTL — no level shifter):**
+     - `XIAO D6 (TX)` → `ESP32-C6 J1-3 (GPIO2 / UART1 RX)`
+     - `ESP32-C6 J1-4 (GPIO3 / UART1 TX)` → `XIAO D7 (RX)`
+   - **AC Dimmer logic (strictly 3.3V):**
+     - `ESP32-C6 J1-1 (3V3)` → Dimmer `VCC` (**NOT 5V!**)
+     - Dimmer `Z-C` → `ESP32-C6 J1-10 (GPIO6)` (zero-cross interrupt)
+     - `ESP32-C6 J1-11 (GPIO7)` → Dimmer `PSM` (TRIAC gate trigger)
+   - Leave `GPIO8` (`J1-9`) untouched — it drives the onboard RGB status LED.
+3. **Wire the 230V AC mains & fan load off-perfboard:**
+   - Mount the `1001-0001` dimmer module separately inside the enclosure on **nylon M3 standoffs** (do **not** route high-current AC fan load through the perfboard).
+   - Bring the mains cord through a cable gland: **Brown (`L`)** → inline **`T2A 250V` fuse** → `WAGO L`; **Blue (`N`)** → `WAGO N`; **Green/Yellow (`PE`)** → `WAGO PE`. (Optional: place a `S10K275`/`S10K300` MOV across `WAGO L`–`N` after the fuse.)
+   - Feed `IRM-05-5` (`AC/L`, `AC/N`) and Dimmer `AC-IN` (`L`, `N`) from the `WAGO` blocks.
+   - Connect the outgoing fan cable through the second cable gland: Fan `L` ← Dimmer `LOAD (L)`, Fan `N` ← Dimmer `LOAD (N)`. For **Class I (Schuko)** fans, pass `PE` straight from `WAGO PE` to Fan `PE`; for **Class II (Europlug)** fans, omit `PE`.
+4. **Inspect & test before powering:**
+   - Run the unpowered visual and multimeter continuity checks in [Section 5 of the Hardware & Wiring Guide](hardware/esp32-c6-ac-dimmer-wiring.md#5-commissioning--safe-bench-test-checklist) (no shorts between `L/N/PE`, zero AC–DC continuity, `PE` isolated from DC `GND`).
+
+---
+
+## Part 2 — Developing, Building & Flashing
+
+### Repository Layout & Workflow
+
+All features are designed and documented in Markdown specs before firmware code is written:
+
+| Path | What Lives Here |
+| --- | --- |
+| `docs/USER_GUIDE.md` | This guide (kept up to date on every change) |
+| `docs/features/` | Feature specs ([`001-ant-plus-hr-receiver.md`](features/001-ant-plus-hr-receiver.md), [`002-fan-output-control.md`](features/002-fan-output-control.md), [`003-hr-control-loop-and-percentile.md`](features/003-hr-control-loop-and-percentile.md), [`004-wifi-config-and-webui.md`](features/004-wifi-config-and-webui.md)) |
+| `docs/hardware/` | Detailed wiring guide, BOM, and exact SVG schematic / enclosure layout |
+| `docs/opendraft-features.md` | Comparison against the Go sister project `opendraft` |
+| `AGENTS.md` | Engineering conventions, embedded C++ guidelines & commit rules |
+| `src/`, `lib/`, `test/` *(Planned)* | `ESP32-C6` PlatformIO firmware entrypoint, pure domain modules & `native` unit tests |
+
+### `ESP32-C6` Development (PlatformIO + Arduino/C++) *(Planned)*
+
+Core domain logic (ANT+ UART frame parser, `HRWindow` ring buffer + histogram, `LinearMapper`, `ControlLoop`, and TRIAC phase-angle math) is intentionally kept free of Arduino/ESP32 headers so it runs fast off-target tests on your laptop:
+
+```bash
+# Run off-target unit tests for pure domain logic
+pio test -e native
+
+# Compile firmware for ESP32-C6-DevKitM-1-N4
+pio run
+```
+
+### `XIAO nRF52840` ANT+ Bridge Development *(Planned)*
+
+Because the `ESP32-C6` has no native ANT+ radio, the `Seeed Studio XIAO nRF52840` runs dedicated ANT+ HRM receiver firmware and streams simple newline-delimited frames over `3.3V UART` (`115200 8N1`):
+
+- **Stack options** (tracked in [Feature 001](features/001-ant-plus-hr-receiver.md)):
+  - *Primary:* `nRF Connect SDK` (Zephyr) + `ant-nrfconnect/sdk-ant` (single monolithic image, uses onboard 32.768 kHz crystal; evaluation key available for personal DIY use).
+  - *Open-source alternative:* Zephyr + clean-room `RadiANT`.
+  - *Legacy alternative:* `nRF5 SDK` + SoftDevice `S212`/`S340` (requires replacing the factory `S140` bootloader via bottom `SWD` pads).
+- **Keep your ANT+ Network Key out of git:** Put it in a local ignored config (such as `secrets.h` or local Kconfig/env flags) — never commit proprietary keys.
+- **Have an SWD debugger handy** (e.g., J-Link / CMSIS-DAP / nRF DK) if you experiment with bootloaders or SoftDevices, using the bottom pads (`SWDIO`, `SWDCLK`, `GND`, `3V3`) on the `XIAO nRF52840`.
+
+### UART Bridge Protocol Summary
+
+| Direction | Frame | Meaning |
+| --- | --- | --- |
+| `XIAO` → `ESP32-C6` | `HR,<bpm>,<device_id>,<beat_count>\n` | Live ANT+ heart rate reading |
+| `XIAO` → `ESP32-C6` | `STATUS,SEARCHING\n` | Scanning for an ANT+ HR strap |
+| `XIAO` → `ESP32-C6` | `STATUS,LOCKED,<device_id>\n` | Locked onto strap ID |
+| `XIAO` → `ESP32-C6` | `STATUS,LOST\n` | Strap signal dropped; resuming search |
+| `ESP32-C6` → `XIAO` | `SET_ID,<device_id>\n` | `0` = wildcard auto-connect, `1..65535` = lock to specific strap |
+
+### Safe Flashing Procedure (Every Time!)
+
+1. **Unplug** the 230V AC mains cable completely.
+2. **Lift** the `ESP32-C6-DevKitM-1-N4` and/or `XIAO nRF52840` out of their female socket headers.
+3. **Connect USB-C** (or bottom-pad SWD on the `XIAO`) and flash/debug safely on your desk.
+4. **Disconnect USB-C / SWD** from both boards.
+5. **Re-seat** both boards firmly into their socket headers (double-check orientation!).
+6. **Close the insulated enclosure** before plugging 230V AC mains back in.
+
+### Contributing & Keeping This Guide Current
+
+- Follow [Conventional Commits](https://www.conventionalcommits.org/) (`feat:`, `fix:`, `docs:`, `test:`, `refactor:`, `chore:`).
+- Update the matching spec in `docs/features/` **and** update this `docs/USER_GUIDE.md` in the same PR whenever hardware, wiring, build steps, config, APIs, or user-facing behavior changes.
+
+---
+
+## Part 3 — First-Time Setup & Using `opendraft-esp32` *(Planned)*
+
+> *This section describes the approved target user experience from specs [`001`](features/001-ant-plus-hr-receiver.md)–[`004`](features/004-wifi-config-and-webui.md). Details will be marked implemented and expanded with screenshots once the firmware lands.*
+
+### 1. First Boot & Wi-Fi Setup
+
+1. Power on the closed enclosure. On first boot (or if your saved Wi-Fi network is unreachable), the `ESP32-C6` starts a fallback Wi-Fi access point / captive portal so you can enter your home Wi-Fi credentials.
+2. Once connected to your LAN, open **`http://opendraft.local`** in any browser on your phone, tablet, or computer.
+
+### 2. Pairing Your ANT+ Heart Rate Strap
+
+- **Zero-config wildcard mode (default, `Device ID = 0`):** Wet the electrodes, put on your ANT+ chest or arm strap, and wait a few seconds. The `XIAO nRF52840` automatically transitions `SEARCHING` → `LOCKED` and live BPM appears in the WebUI.
+- **Locking to one strap (optional):** If you ride near other cyclists or have multiple straps, enter or save your strap's 16-bit ANT+ **Device ID** in the WebUI. It is stored in `ESP32-C6` flash (NVS) and pushed to the `XIAO` via `SET_ID,<device_id>`.
+
+### 3. Everyday Indoor Riding
+
+- **Safe boot default:** On power-up, the fan stays **STOPPED** (`0%`) while still showing live heart rate so you can verify your strap before the fan spins up.
+- **Start / Stop:** Tap **START FAN** to enable output and **STOP FAN** when cooling down.
+- **AUTO vs. MANUAL mode:**
+  - **`AUTO`:** Dynamically ramps fan speed from your smoothed heart rate.
+  - **`MANUAL`:** Override directly to any `0–100%` speed.
+- **Smooth, non-jerky response:** Instant BPM spikes are smoothed by a **120-second rolling 80th-percentile window** (zero heap allocations). The default linear curve ramps from **`120 bpm → 15%`** up to **`165 bpm → 100%`**, rate-limited (`500 ms` minimum interval, `2%` deadband) with minimum starting-speed protection so your fan never stalls.
+- **Automatic safety shutoff:** If no ANT+ heart rate data arrives for **`10 seconds`**, the rolling HR window clears and the fan turns off cleanly (`0%`).
+
+### 4. Tuning Curve & Local HTTP API
+
+All settings (`MinHR`, `MaxHR`, `MinSpeed`, `MaxSpeed`, `WindowSeconds`, `Percentile`, and ANT+ `Device ID`) persist in `ESP32-C6` NVS across reboots and are editable from the WebUI or via the local REST/SSE API:
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /` | Embedded WebUI dashboard (shows firmware version) |
+| `GET /api/state` | Current JSON snapshot (BPM, ANT+ status/ID, fan speed, mode, curve, version) |
+| `GET /api/events` | Server-Sent Events (SSE) live stream |
+| `POST /api/start`, `POST /api/stop` | Start or stop fan output |
+| `POST /api/mode` | Switch between `AUTO` and `MANUAL` |
+| `POST /api/speed` | Set manual speed (`0–100%`) |
+| `POST /api/curve` | Update and persist HR curve & window settings |
+
+---
+
+## Part 4 — Troubleshooting Quick Reference
+
+| Symptom | Likely Cause | What to Check / Fix |
+| --- | --- | --- |
+| Stuck on `SEARCHING`, no BPM | Strap not active, wrong network key, or UART wiring swapped | Moisten strap electrodes; confirm ANT+ Network Key in local `XIAO` build config; verify **crossover** wiring (`XIAO D6 TX → ESP32-C6 GPIO2`, `ESP32-C6 GPIO3 → XIAO D7 RX`) and shared `GND`. |
+| Fan hums or won't start at low `%` | Below motor stall threshold or incompatible motor | Raise minimum starting speed (e.g., `20–30%`); verify fan uses a simple inductive AC motor (not BLDC/EC/inverter). |
+| Fan creeps or won't turn off at `0%` | `Z-C` missing, wrong dimmer `VCC`, or snubber leakage | Confirm Dimmer `VCC` is **`3.3V`** (not `5V`), `Z-C` is on `GPIO6` with steady 100 Hz pulses (50 Hz mains), and `0%` suppresses all `PSM` pulses. Check with a test lamp/fan motor for snubber bleed current. |
+| `ESP32-C6` won't boot or enter flash mode | External circuit pulling a strapping pin | Confirm nothing is wired to `GPIO4`, `GPIO5`, `GPIO8` (onboard RGB only), `GPIO9`, or `GPIO15`. Unplug mains and lift board from socket before flashing. |
+| Can't open `http://opendraft.local` | mDNS blocked or Wi-Fi not joined | Check your router for the ESP32-C6's IP, or join its fallback provisioning Wi-Fi AP to re-enter credentials. |
+| `XIAO nRF52840` unresponsive after custom stack flash | SoftDevice / bootloader memory mismatch | Unplug mains, lift `XIAO` from socket, erase and recover via bottom **SWD pads** (`SWDIO`, `SWDCLK`, `GND`, `3V3`). |
+
+---
+
+## Related Documentation
+
+- [README.md](../README.md) — Project overview & safety notice
+- [AGENTS.md](../AGENTS.md) — Contributor & AI agent workflow conventions
+- [Hardware & Wiring Guide](hardware/esp32-c6-ac-dimmer-wiring.md) — Authoritative BOM, pin tables, clearances & commissioning checklist
+- [Feature Specifications](features/README.md) — Detailed specs for features `001`–`004`
+- [opendraft Feature Reference](opendraft-features.md) — Mapping from the Go `opendraft` sister project

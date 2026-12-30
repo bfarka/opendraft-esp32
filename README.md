@@ -22,6 +22,7 @@ This repository is currently in the specification and planning phase. No firmwar
 
 ## Documentation & AI-First Workflow
 
+- **[User Guide](docs/USER_GUIDE.md)** — Human-readable end-to-end guide covering initial wiring, development, flashing, setup, usage, and troubleshooting *(maintained on every change)*.
 - **[AGENTS.md](AGENTS.md)** — Conventions, architecture guidelines, and workflow for AI coding agents and contributors.
 - **[Hardware & Wiring Guide](docs/hardware/esp32-c6-ac-dimmer-wiring.md)** — Reference BOM, safety guidelines, exact SVG schematic, physical layout, and commissioning checklist for `ESP32-C6-DevKitM-1-N4` + `XIAO nRF52840` + `IRM-05-5` + `1ch AC TRIAC Dimmer (1001-0001)`.
 - **[opendraft Feature Reference](docs/opendraft-features.md)** — Consolidated overview of all features in the Go `opendraft` sister project and how they map to ESP32.
