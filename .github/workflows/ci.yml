@@ -48,7 +48,7 @@ jobs:
 
       - name: Upload lint logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-logs-lint
           path: ci-logs/
@@ -92,7 +92,7 @@ jobs:
 
       - name: Upload WebUI logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-logs-webui
           path: ci-logs/
@@ -145,7 +145,7 @@ jobs:
 
       - name: Upload ESP32-C6 logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-logs-esp32
           path: ci-logs/
@@ -219,7 +219,7 @@ jobs:
 
       - name: Upload XIAO logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ci-logs-xiao
           path: ci-logs/
