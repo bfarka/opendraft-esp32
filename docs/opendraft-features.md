@@ -8,11 +8,11 @@ This document summarizes all implemented features of the Go sister project [`ope
 
 ### 001 — BLE Heart Rate Source
 - **What `opendraft` does:** Discovers BLE peripherals advertising the Bluetooth SIG GATT Heart Rate Service (`0x180D`), connects, subscribes to Heart Rate Measurement notifications (`0x2A37`), and decodes both 8-bit and 16-bit BPM values.
-- **ESP32 relevance:** **Core.** ESP32 acts as a BLE GATT client (e.g., via NimBLE-Arduino) to connect directly to chest/arm straps (Wahoo TICKR, Garmin HRM, Polar H10, etc.).
+- **ESP32 relevance:** **Out of scope initially (Future).** `opendraft-esp32` targets **ANT+-only** HR monitoring at launch via a dedicated `XIAO nRF52840` coprocessor; BLE GATT HR (`0x180D`) is deferred to future work behind the same `HeartRateSource` interface.
 
 ### 010 — ANT+ Heart Rate Source
 - **What `opendraft` does:** Reads ANT+ HR straps on Linux/Raspberry Pi via a USB ANT+ stick (`0fcf:1008` / `0fcf:1009`) over `usbfs`.
-- **ESP32 relevance:** **Out of scope initially.** Standard ESP32 lacks native ANT+ radio and USB host support for ANT+ sticks; BLE (`0x180D`) is the primary sensor transport.
+- **ESP32 relevance:** **Core (Primary HR Transport).** `ESP32-C6` lacks a native ANT+ radio, so a `Seeed Studio XIAO nRF52840` (native 2.4 GHz ANT+ radio) acts as a dedicated ANT+ HRM receiver on the perfboard and forwards live BPM and Device ID over 3.3V UART to the `ESP32-C6-DevKitM-1-N4` (see [`features/001-ant-plus-hr-receiver.md`](features/001-ant-plus-hr-receiver.md) and [`hardware/esp32-c6-ac-dimmer-wiring.md`](hardware/esp32-c6-ac-dimmer-wiring.md)).
 
 ### 015 — ANT+ Smart Trainer (Power & Cadence)
 - **What `opendraft` does:** Reads power (Watts) and cadence (RPM) from ANT+ FE-C smart trainers as an alternative/supplement to HR.
@@ -49,7 +49,7 @@ This document summarizes all implemented features of the Go sister project [`ope
 
 ### 005 — Saved Hardware Auto-Connect & Config
 - **What `opendraft` does:** Persists selected BLE HR device, fan device, HR curve (`MinHR`, `MaxHR`, `MinSpeed`, `MaxSpeed`), `WindowSeconds`, `Percentile`, and `WebPort` in `config.json`, auto-connecting on subsequent launches.
-- **ESP32 relevance:** **Core.** Persist the equivalent configuration in ESP32 NVS (`Preferences`).
+- **ESP32 relevance:** **Core.** Persist the ANT+ HR Device ID (`0` = wildcard auto-connect or `1..65535` lock), HR curve, window/percentile, and Wi-Fi configuration in ESP32 NVS (`Preferences`).
 
 ### 007 — Local WebUI Dashboard & Control API
 - **What `opendraft` does:** Serves an embedded browser dashboard (default `:8081`) with live fan speed gauge, Start/Stop, Auto/Manual toggle, manual speed slider, rolling HR history SVG chart, HR-to-fan curve chart, and curve/window editor, backed by:

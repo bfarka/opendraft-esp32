@@ -8,7 +8,7 @@ Use [`_template.md`](_template.md) when adding a new feature (`NNN-short-name.md
 
 | ID | Feature | Status | Spec |
 | --- | --- | --- | --- |
-| 001 | BLE Heart Rate Client | Draft | [001-ble-hr-client.md](001-ble-hr-client.md) |
+| 001 | ANT+ Heart Rate Receiver (XIAO nRF52840 Bridge) | Draft | [001-ant-plus-hr-receiver.md](001-ant-plus-hr-receiver.md) |
 | 002 | Fan Output Control | Draft | [002-fan-output-control.md](002-fan-output-control.md) |
 | 003 | HR Control Loop & Percentile Window | Draft | [003-hr-control-loop-and-percentile.md](003-hr-control-loop-and-percentile.md) |
 | 004 | Wi-Fi Provisioning, NVS Config & WebUI | Draft | [004-wifi-config-and-webui.md](004-wifi-config-and-webui.md) |
