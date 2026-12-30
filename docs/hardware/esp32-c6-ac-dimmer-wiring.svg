@@ -1,0 +1,315 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 800" width="1280" height="800" font-family="ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="arrowTeal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488"/>
+    </marker>
+    <marker id="arrowOrange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#ea580c"/>
+    </marker>
+  </defs>
+
+  <!-- Opaque White Background for Light & Dark Theme Compatibility -->
+  <rect x="0" y="0" width="1280" height="800" fill="#ffffff"/>
+
+  <!-- Header -->
+  <text x="28" y="34" font-size="21" font-weight="700" fill="#0f172a">opendraft-esp32 — Hardware Wiring Schematic</text>
+  <text x="28" y="54" font-size="12.5" fill="#475569">ESP32-C6-DevKitM-1-N4  •  Mean Well IRM-05-5  •  1ch AC TRIAC Dimmer (1001-0001)  •  230V AC 50 Hz</text>
+  <rect x="1054" y="18" width="198" height="28" rx="6" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.5"/>
+  <text x="1153" y="36" text-anchor="middle" font-size="11" font-weight="700" fill="#0f766e" letter-spacing="0.5">AUTHORITATIVE REFERENCE</text>
+
+  <!-- Hazard Zone: 230V AC Mains (Left) -->
+  <rect x="28" y="72" width="520" height="622" rx="10" fill="#fff5f5" stroke="#dc2626" stroke-width="2"/>
+  <rect x="44" y="82" width="330" height="24" rx="5" fill="#dc2626"/>
+  <text x="209" y="98" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff" letter-spacing="0.4">230V AC MAINS — HAZARDOUS VOLTAGE (50 Hz)</text>
+
+  <!-- Isolated Zone: Low Voltage DC (Right) -->
+  <rect x="646" y="72" width="606" height="622" rx="10" fill="#f0f9ff" stroke="#0284c7" stroke-width="2"/>
+  <rect x="662" y="82" width="338" height="24" rx="5" fill="#0284c7"/>
+  <text x="831" y="98" text-anchor="middle" font-size="11.5" font-weight="700" fill="#ffffff" letter-spacing="0.4">LOW VOLTAGE DC — 5V / 3.3V LOGIC (ISOLATED)</text>
+
+  <!-- UP 1160EP2 Perfboard Outline (L-shape enclosing IRM-05-5 + Socketed ESP32-C6) -->
+  <path d="M 462 118 L 1230 118 L 1230 594 L 866 594 L 866 328 L 462 328 Z"
+        fill="#ecfdf5" fill-opacity="0.55" stroke="#15803d" stroke-width="1.8" stroke-dasharray="7,4"/>
+  <text x="1220" y="584" text-anchor="end" font-size="10.5" font-weight="700" fill="#166534">UP 1160EP2 Perfboard (160 × 100 mm)</text>
+  <text x="472" y="318" font-size="9.8" font-weight="600" fill="#166534">Copper pads cleared around AC pins (≥ 6.4–8 mm creepage)</text>
+
+  <!-- Galvanic Isolation Barrier Line -->
+  <line x1="597" y1="72" x2="597" y2="148" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="8,5"/>
+  <line x1="597" y1="328" x2="597" y2="378" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="8,5"/>
+  <line x1="597" y1="596" x2="597" y2="694" stroke="#dc2626" stroke-width="2.5" stroke-dasharray="8,5"/>
+  <rect x="506" y="341" width="182" height="22" rx="11" fill="#ffffff" stroke="#dc2626" stroke-width="1.5"/>
+  <text x="597" y="356" text-anchor="middle" font-size="9.5" font-weight="700" fill="#b91c1c" letter-spacing="0.4">GALVANIC ISOLATION BARRIER</text>
+  <rect x="530" y="638" width="134" height="36" rx="6" fill="#ffffff" stroke="#dc2626" stroke-width="1.3"/>
+  <text x="597" y="653" text-anchor="middle" font-size="9" font-weight="700" fill="#b91c1c">Class II PSU + Optos</text>
+  <text x="597" y="666" text-anchor="middle" font-size="8.6" fill="#475569">≥ 6.4 mm creepage gap</text>
+
+  <!-- ==================== 230V AC WIRES ==================== -->
+  <!-- Mains L -> Fuse -> WAGO L -->
+  <line x1="166" y1="226" x2="188" y2="226" stroke="#92400e" stroke-width="3"/>
+  <line x1="264" y1="226" x2="326" y2="226" stroke="#92400e" stroke-width="3"/>
+  <!-- Mains N -> WAGO N -->
+  <line x1="166" y1="270" x2="326" y2="270" stroke="#2563eb" stroke-width="3"/>
+  <!-- Mains PE -> WAGO PE -->
+  <line x1="166" y1="314" x2="326" y2="314" stroke="#16a34a" stroke-width="3.5"/>
+  <line x1="166" y1="314" x2="326" y2="314" stroke="#facc15" stroke-width="2" stroke-dasharray="6,6"/>
+
+  <!-- Optional MOV across L-N after fuse -->
+  <circle cx="295" cy="226" r="3.5" fill="#92400e"/>
+  <circle cx="295" cy="270" r="3.5" fill="#2563eb"/>
+  <line x1="295" y1="226" x2="295" y2="236" stroke="#475569" stroke-width="1.5" stroke-dasharray="3,2"/>
+  <line x1="295" y1="260" x2="295" y2="270" stroke="#475569" stroke-width="1.5" stroke-dasharray="3,2"/>
+  <rect x="284" y="236" width="22" height="24" rx="2" fill="#ffffff" stroke="#475569" stroke-width="1.5" stroke-dasharray="3,2"/>
+  <line x1="286" y1="257" x2="304" y2="239" stroke="#475569" stroke-width="1.3"/>
+  <text x="295" y="168" text-anchor="middle" font-size="9" font-weight="700" fill="#475569">MOV (opt.)</text>
+  <text x="295" y="179" text-anchor="middle" font-size="8.3" fill="#64748b">S10K275/300</text>
+  <line x1="295" y1="183" x2="295" y2="222" stroke="#94a3b8" stroke-width="1" stroke-dasharray="2,2"/>
+
+  <!-- WAGO L -> IRM-05-5 AC/L and Dimmer AC-IN (L) -->
+  <polyline points="388,226 416,226 416,206 478,206" fill="none" stroke="#92400e" stroke-width="3"/>
+  <circle cx="416" cy="226" r="4" fill="#92400e"/>
+  <polyline points="416,226 416,432 478,432" fill="none" stroke="#92400e" stroke-width="3"/>
+
+  <!-- WAGO N -> IRM-05-5 AC/N and Dimmer AC-IN (N) -->
+  <polyline points="388,270 434,270 434,246 478,246" fill="none" stroke="#2563eb" stroke-width="3"/>
+  <circle cx="434" cy="270" r="4" fill="#2563eb"/>
+  <polyline points="434,270 434,472 478,472" fill="none" stroke="#2563eb" stroke-width="3"/>
+
+  <!-- WAGO PE -> Fan PE (straight-through) -->
+  <polyline points="388,314 398,314 398,590 198,590" fill="none" stroke="#16a34a" stroke-width="3.5"/>
+  <polyline points="388,314 398,314 398,590 198,590" fill="none" stroke="#facc15" stroke-width="2" stroke-dasharray="6,6"/>
+
+  <!-- Dimmer LOAD (L) -> Fan L (switched phase-cut) -->
+  <line x1="478" y1="514" x2="198" y2="514" stroke="#92400e" stroke-width="3"/>
+  <rect x="272" y="497" width="112" height="15" rx="3" fill="#fff5f5"/>
+  <text x="328" y="508" text-anchor="middle" font-size="9" font-weight="700" fill="#92400e">Switched L (phase-cut)</text>
+
+  <!-- Dimmer LOAD (N) -> Fan N -->
+  <line x1="478" y1="550" x2="198" y2="550" stroke="#2563eb" stroke-width="3"/>
+
+  <!-- ==================== 230V AC COMPONENTS ==================== -->
+  <!-- Mains Input Block -->
+  <rect x="48" y="196" width="118" height="142" rx="7" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+  <text x="107" y="218" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">Mains Input</text>
+  <text x="107" y="233" text-anchor="middle" font-size="10" fill="#475569">230V AC, 50 Hz</text>
+  <text x="156" y="230" text-anchor="end" font-size="11" font-weight="700" fill="#92400e">L</text>
+  <text x="156" y="274" text-anchor="end" font-size="11" font-weight="700" fill="#2563eb">N</text>
+  <text x="156" y="318" text-anchor="end" font-size="11" font-weight="700" fill="#15803d">PE</text>
+  <circle cx="166" cy="226" r="3.5" fill="#92400e"/>
+  <circle cx="166" cy="270" r="3.5" fill="#2563eb"/>
+  <circle cx="166" cy="314" r="3.5" fill="#16a34a"/>
+  <text x="107" y="328" text-anchor="middle" font-size="8.8" fill="#64748b">Strain relief at enclosure</text>
+
+  <!-- Inline Fuse -->
+  <rect x="188" y="211" width="76" height="30" rx="5" fill="#fef3c7" stroke="#b45309" stroke-width="1.8"/>
+  <text x="226" y="230" text-anchor="middle" font-size="10.5" font-weight="700" fill="#78350f">T2A 250V</text>
+  <text x="226" y="196" text-anchor="middle" font-size="9.5" font-weight="700" fill="#78350f">Inline Fuse</text>
+  <text x="226" y="207" text-anchor="middle" font-size="8.8" fill="#92400e">5×20mm slow-blow</text>
+
+  <!-- WAGO 221-413 Connectors -->
+  <text x="357" y="195" text-anchor="middle" font-size="9.6" font-weight="700" fill="#334155">WAGO 221-413</text>
+  <text x="357" y="206" text-anchor="middle" font-size="8.3" fill="#64748b">(off-perfboard)</text>
+  <rect x="326" y="212" width="62" height="28" rx="4" fill="#ffedd5" stroke="#c2410c" stroke-width="1.6"/>
+  <text x="357" y="230" text-anchor="middle" font-size="10.5" font-weight="700" fill="#92400e">L</text>
+  <rect x="326" y="256" width="62" height="28" rx="4" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.6"/>
+  <text x="357" y="274" text-anchor="middle" font-size="10.5" font-weight="700" fill="#1d4ed8">N</text>
+  <rect x="326" y="300" width="62" height="28" rx="4" fill="#dcfce7" stroke="#15803d" stroke-width="1.6"/>
+  <text x="357" y="318" text-anchor="middle" font-size="10.5" font-weight="700" fill="#15803d">PE</text>
+
+  <!-- 230V AC Fan Load -->
+  <rect x="48" y="482" width="150" height="132" rx="7" fill="#ffffff" stroke="#334155" stroke-width="2"/>
+  <text x="123" y="505" text-anchor="middle" font-size="12" font-weight="700" fill="#0f172a">230V AC Fan Load</text>
+  <text x="123" y="520" text-anchor="middle" font-size="9.5" fill="#475569">~30–100W inductive</text>
+  <text x="123" y="534" text-anchor="middle" font-size="8.6" fill="#b91c1c">(No BLDC / electronic PSU)</text>
+  <text x="188" y="518" text-anchor="end" font-size="10.5" font-weight="700" fill="#92400e">L</text>
+  <text x="188" y="554" text-anchor="end" font-size="10.5" font-weight="700" fill="#2563eb">N</text>
+  <text x="188" y="594" text-anchor="end" font-size="10.5" font-weight="700" fill="#15803d">PE</text>
+  <circle cx="198" cy="514" r="3.5" fill="#92400e"/>
+  <circle cx="198" cy="550" r="3.5" fill="#2563eb"/>
+  <circle cx="198" cy="590" r="3.5" fill="#16a34a"/>
+  <text x="48" y="632" font-size="9.3" font-weight="600" fill="#334155">Class I (Schuko): wire PE straight-through</text>
+  <text x="48" y="646" font-size="9.3" fill="#475569">Class II (Europlug): omit PE</text>
+  <text x="48" y="660" font-size="9.3" font-weight="700" fill="#b91c1c">NEVER connect PE to DC GND!</text>
+
+  <!-- ==================== MEAN WELL IRM-05-5 (STRADDLES BARRIER) ==================== -->
+  <rect x="478" y="148" width="238" height="148" rx="8" fill="#1e293b" stroke="#0f172a" stroke-width="2"/>
+  <line x1="597" y1="186" x2="597" y2="292" stroke="#f87171" stroke-width="1.8" stroke-dasharray="5,4"/>
+  <text x="597" y="170" text-anchor="middle" font-size="13" font-weight="700" fill="#ffffff">Mean Well IRM-05-5</text>
+  <text x="597" y="185" text-anchor="middle" font-size="9.5" fill="#cbd5e1">85–305V AC → 5V DC / 1A  •  Class II</text>
+  <!-- Left AC Pins -->
+  <circle cx="478" cy="206" r="4" fill="#92400e" stroke="#ffffff" stroke-width="1"/>
+  <text x="488" y="210" font-size="10.5" font-weight="600" fill="#fde68a">Pin 1: AC/L</text>
+  <circle cx="478" cy="246" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+  <text x="488" y="250" font-size="10.5" font-weight="600" fill="#93c5fd">Pin 2: AC/N</text>
+  <text x="536" y="280" text-anchor="middle" font-size="8.8" fill="#fca5a5">AC IN</text>
+  <!-- Right DC Pins -->
+  <circle cx="716" cy="206" r="4" fill="#dc2626" stroke="#ffffff" stroke-width="1"/>
+  <text x="706" y="210" text-anchor="end" font-size="10.5" font-weight="600" fill="#fecaca">Pin 4: +V (5V)</text>
+  <circle cx="716" cy="246" r="4" fill="#64748b" stroke="#ffffff" stroke-width="1"/>
+  <text x="706" y="250" text-anchor="end" font-size="10.5" font-weight="600" fill="#e2e8f0">Pin 3: -V (GND)</text>
+  <text x="656" y="280" text-anchor="middle" font-size="8.8" fill="#bae6fd">DC OUT (5W)</text>
+
+  <!-- ==================== 1CH AC TRIAC DIMMER (STRADDLES BARRIER) ==================== -->
+  <rect x="478" y="378" width="238" height="196" rx="8" fill="#1e3a5f" stroke="#0f172a" stroke-width="2"/>
+  <line x1="597" y1="418" x2="597" y2="570" stroke="#f87171" stroke-width="1.8" stroke-dasharray="5,4"/>
+  <text x="597" y="400" text-anchor="middle" font-size="12.5" font-weight="700" fill="#ffffff">1ch AC TRIAC Dimmer (1001-0001)</text>
+  <text x="597" y="414" text-anchor="middle" font-size="9.3" fill="#cbd5e1">Opto-isolated  •  BTA16 + Snubber  •  Z-C + PSM</text>
+
+  <!-- Internal Neutral Bridge inside dimmer -->
+  <path d="M 478 472 L 490 472 L 490 550 L 478 550" fill="none" stroke="#60a5fa" stroke-width="1.6" stroke-dasharray="3,2"/>
+  <rect x="485" y="497" width="12" height="16" rx="2" fill="#1e3a5f"/>
+  <text x="491" y="508" text-anchor="middle" font-size="7.5" font-weight="700" fill="#93c5fd">N</text>
+
+  <!-- Left AC Screw Terminals -->
+  <circle cx="478" cy="432" r="4" fill="#92400e" stroke="#ffffff" stroke-width="1"/>
+  <text x="500" y="436" font-size="10" font-weight="600" fill="#fde68a">AC-IN (L)</text>
+  <circle cx="478" cy="472" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+  <text x="500" y="476" font-size="10" font-weight="600" fill="#93c5fd">AC-IN (N)</text>
+  <circle cx="478" cy="514" r="4" fill="#92400e" stroke="#ffffff" stroke-width="1"/>
+  <text x="500" y="518" font-size="10" font-weight="600" fill="#fde68a">LOAD (L)</text>
+  <circle cx="478" cy="550" r="4" fill="#2563eb" stroke="#ffffff" stroke-width="1"/>
+  <text x="500" y="554" font-size="10" font-weight="600" fill="#93c5fd">LOAD (N)</text>
+  <text x="546" y="496" text-anchor="middle" font-size="7.9" fill="#93c5fd">(internal N bridge)</text>
+
+  <!-- Right Logic Header Pins -->
+  <circle cx="716" cy="432" r="4" fill="#ea580c" stroke="#ffffff" stroke-width="1"/>
+  <text x="706" y="436" text-anchor="end" font-size="10.2" font-weight="700" fill="#fed7aa">VCC (3.3V!)</text>
+  <circle cx="716" cy="472" r="4" fill="#64748b" stroke="#ffffff" stroke-width="1"/>
+  <text x="706" y="476" text-anchor="end" font-size="10.2" font-weight="600" fill="#e2e8f0">GND</text>
+  <circle cx="716" cy="514" r="4" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+  <text x="706" y="518" text-anchor="end" font-size="10.2" font-weight="600" fill="#ddd6fe">Z-C (out)</text>
+  <circle cx="716" cy="550" r="4" fill="#0d9488" stroke="#ffffff" stroke-width="1"/>
+  <text x="706" y="554" text-anchor="end" font-size="10.2" font-weight="600" fill="#99f6e4">PSM (in)</text>
+  <text x="597" y="589" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155">Off-perfboard (nylon M3 standoffs)</text>
+
+  <!-- ==================== LOW VOLTAGE DC & LOGIC WIRES ==================== -->
+  <!-- IRM-05-5 +5V -> ESP32-C6 J1-14 (5V) -->
+  <line x1="716" y1="206" x2="886" y2="206" stroke="#dc2626" stroke-width="2.8"/>
+  <text x="794" y="198" text-anchor="middle" font-size="9.5" font-weight="700" fill="#dc2626">+5V DC</text>
+
+  <!-- IRM-05-5 -V -> ESP32-C6 J1-13/15 (GND) -->
+  <line x1="716" y1="246" x2="886" y2="246" stroke="#111827" stroke-width="2.8"/>
+  <text x="760" y="261" text-anchor="middle" font-size="9.3" font-weight="700" fill="#111827">GND</text>
+
+  <!-- Optional Decoupling Caps between +5V and GND -->
+  <circle cx="794" cy="206" r="3" fill="#dc2626"/>
+  <circle cx="794" cy="246" r="3" fill="#111827"/>
+  <line x1="794" y1="206" x2="794" y2="221" stroke="#475569" stroke-width="1.5" stroke-dasharray="2,2"/>
+  <line x1="794" y1="231" x2="794" y2="246" stroke="#475569" stroke-width="1.5" stroke-dasharray="2,2"/>
+  <line x1="784" y1="221" x2="804" y2="221" stroke="#475569" stroke-width="2"/>
+  <line x1="784" y1="231" x2="804" y2="231" stroke="#475569" stroke-width="2"/>
+  <text x="794" y="272" text-anchor="middle" font-size="8.6" fill="#475569">100µF + 100nF</text>
+  <text x="794" y="282" text-anchor="middle" font-size="8.2" fill="#64748b">(opt. decoupling)</text>
+
+  <!-- 3V3 -> Dimmer VCC (3.3V ONLY!) -->
+  <line x1="886" y1="432" x2="722" y2="432" stroke="#ea580c" stroke-width="2.6" marker-end="url(#arrowOrange)"/>
+  <rect x="738" y="411" width="76" height="16" rx="3" fill="#fff7ed" stroke="#ea580c" stroke-width="0.9"/>
+  <text x="776" y="422" text-anchor="middle" font-size="8.8" font-weight="700" fill="#c2410c">3.3V ONLY!</text>
+
+  <!-- GND tap -> Dimmer GND (clean jump bridge over 3V3 at y=432) -->
+  <circle cx="838" cy="246" r="3.8" fill="#111827"/>
+  <path d="M 838 246 L 838 424 A 8 8 0 0 1 838 440 L 838 472 L 716 472" fill="none" stroke="#111827" stroke-width="2.4"/>
+  <text x="800" y="465" text-anchor="middle" font-size="9" font-weight="700" fill="#111827">GND</text>
+
+  <!-- Dimmer Z-C -> ESP32-C6 GPIO6 -->
+  <line x1="716" y1="514" x2="880" y2="514" stroke="#7c3aed" stroke-width="2.6" marker-end="url(#arrowPurple)"/>
+  <text x="798" y="506" text-anchor="middle" font-size="9.2" font-weight="700" fill="#6d28d9">Z-C (100 Hz IRQ)</text>
+
+  <!-- ESP32-C6 GPIO7 -> Dimmer PSM -->
+  <line x1="886" y1="550" x2="722" y2="550" stroke="#0d9488" stroke-width="2.6" marker-end="url(#arrowTeal)"/>
+  <text x="804" y="542" text-anchor="middle" font-size="9.2" font-weight="700" fill="#0f766e">PSM (TRIAC gate)</text>
+
+  <!-- ==================== ESP32-C6-DEVKITM-1-N4 ==================== -->
+  <!-- Female Header Socket Outline -->
+  <rect x="880" y="130" width="334" height="438" rx="10" fill="none" stroke="#475569" stroke-width="1.8" stroke-dasharray="5,3"/>
+  <text x="1047" y="143" text-anchor="middle" font-size="8.8" font-weight="600" fill="#334155">Socketed in 2.54 mm female pin headers</text>
+
+  <!-- PCB Body -->
+  <rect x="886" y="148" width="322" height="412" rx="8" fill="#0f172a" stroke="#020617" stroke-width="2"/>
+  <text x="1047" y="174" text-anchor="middle" font-size="14" font-weight="700" fill="#ffffff">ESP32-C6-DevKitM-1-N4</text>
+  <text x="1047" y="191" text-anchor="middle" font-size="9.5" fill="#94a3b8">ESP32-C6-MINI-1/U  •  4 MB Flash  •  BLE 5 / Wi-Fi 6</text>
+
+  <!-- RF Shield graphic -->
+  <rect x="1086" y="210" width="96" height="72" rx="4" fill="#334155" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="1134" y="243" text-anchor="middle" font-size="9.5" font-weight="700" fill="#e2e8f0">RF SHIELD</text>
+  <text x="1134" y="257" text-anchor="middle" font-size="8" fill="#cbd5e1">C6-MINI-1/U</text>
+
+  <!-- Left Header J1 Pins -->
+  <circle cx="886" cy="206" r="4" fill="#dc2626" stroke="#ffffff" stroke-width="1"/>
+  <text x="896" y="210" font-size="10.5" font-weight="700" fill="#fecaca">J1-14  (5V)</text>
+
+  <circle cx="886" cy="246" r="4" fill="#64748b" stroke="#ffffff" stroke-width="1"/>
+  <text x="896" y="250" font-size="10.5" font-weight="600" fill="#e2e8f0">J1-13 / J1-15  (GND)</text>
+
+  <circle cx="886" cy="432" r="4" fill="#ea580c" stroke="#ffffff" stroke-width="1"/>
+  <text x="896" y="436" font-size="10.5" font-weight="700" fill="#fed7aa">J1-1  (3V3)</text>
+
+  <circle cx="886" cy="514" r="4" fill="#7c3aed" stroke="#ffffff" stroke-width="1"/>
+  <text x="896" y="518" font-size="10.5" font-weight="700" fill="#ddd6fe">J1-10  (GPIO6)</text>
+
+  <circle cx="886" cy="550" r="4" fill="#0d9488" stroke="#ffffff" stroke-width="1"/>
+  <text x="896" y="554" font-size="10.5" font-weight="700" fill="#99f6e4">J1-11  (GPIO7)</text>
+
+  <!-- Onboard RGB Status LED (GPIO8) -->
+  <rect x="1032" y="320" width="154" height="58" rx="6" fill="#1e293b" stroke="#38bdf8" stroke-width="1.2"/>
+  <circle cx="1054" cy="349" r="9" fill="#22c55e" stroke="#bbf7d0" stroke-width="2"/>
+  <text x="1072" y="344" font-size="10" font-weight="700" fill="#f8fafc">Onboard RGB LED</text>
+  <text x="1072" y="358" font-size="9" fill="#7dd3fc">J1-9 (GPIO8) — no wire</text>
+
+  <!-- Pin Choice Notes Inside ESP32-C6 -->
+  <rect x="1032" y="394" width="154" height="114" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+  <text x="1044" y="414" font-size="9.5" font-weight="700" fill="#e2e8f0">Pin Selection Notes</text>
+  <text x="1044" y="432" font-size="8.7" fill="#c4b5fd">• GPIO6: Z-C IRQ in</text>
+  <text x="1044" y="446" font-size="8.7" fill="#5eead4">• GPIO7: PSM gate out</text>
+  <text x="1044" y="460" font-size="8.7" fill="#cbd5e1">• Both non-strapping</text>
+  <text x="1044" y="478" font-size="8.5" fill="#fca5a5">Strapping pins avoided:</text>
+  <text x="1044" y="492" font-size="8.5" fill="#fca5a5">GPIO 4, 5, 8, 9, 15</text>
+
+  <!-- USB-C Port Graphic -->
+  <rect x="1015" y="544" width="64" height="20" rx="4" fill="#94a3b8" stroke="#e2e8f0" stroke-width="1.2"/>
+  <text x="1047" y="558" text-anchor="middle" font-size="9" font-weight="700" fill="#0f172a">USB-C</text>
+
+  <!-- ==================== WARNING BANNERS (BOTTOM RIGHT) ==================== -->
+  <rect x="668" y="610" width="272" height="66" rx="7" fill="#fff7ed" stroke="#ea580c" stroke-width="1.8"/>
+  <text x="682" y="630" font-size="10.8" font-weight="700" fill="#c2410c">⚠  3.3V LOGIC ONLY</text>
+  <text x="682" y="646" font-size="9.5" fill="#7c2d12">Power Dimmer VCC from J1-1 (3V3), NOT 5V.</text>
+  <text x="682" y="661" font-size="9.5" fill="#7c2d12">ESP32-C6 GPIOs are NOT 5V-tolerant.</text>
+
+  <rect x="954" y="610" width="282" height="66" rx="7" fill="#fef2f2" stroke="#dc2626" stroke-width="1.8"/>
+  <text x="968" y="630" font-size="10.8" font-weight="700" fill="#b91c1c">⚠  USB-C / MAINS FLASHING SAFETY</text>
+  <text x="968" y="646" font-size="9.5" fill="#7f1d1d">NEVER plug in USB-C while 230V AC is live.</text>
+  <text x="968" y="661" font-size="9.5" fill="#7f1d1d">Unplug mains &amp; lift ESP32-C6 to flash.</text>
+
+  <!-- ==================== LEGEND BAR ==================== -->
+  <rect x="28" y="710" width="1224" height="72" rx="8" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="44" y="732" font-size="10.5" font-weight="700" fill="#334155">WIRE LEGEND:</text>
+
+  <line x1="138" y1="728" x2="170" y2="728" stroke="#92400e" stroke-width="3.5"/>
+  <text x="176" y="732" font-size="10.5" fill="#1e293b">AC Live (L)</text>
+
+  <line x1="258" y1="728" x2="290" y2="728" stroke="#2563eb" stroke-width="3.5"/>
+  <text x="296" y="732" font-size="10.5" fill="#1e293b">AC Neutral (N)</text>
+
+  <line x1="398" y1="728" x2="430" y2="728" stroke="#16a34a" stroke-width="3.5"/>
+  <line x1="398" y1="728" x2="430" y2="728" stroke="#facc15" stroke-width="2" stroke-dasharray="6,6"/>
+  <text x="436" y="732" font-size="10.5" fill="#1e293b">AC Earth (PE)</text>
+
+  <line x1="530" y1="728" x2="562" y2="728" stroke="#dc2626" stroke-width="3"/>
+  <text x="568" y="732" font-size="10.5" fill="#1e293b">+5V DC</text>
+
+  <line x1="632" y1="728" x2="664" y2="728" stroke="#111827" stroke-width="3"/>
+  <text x="670" y="732" font-size="10.5" fill="#1e293b">DC GND</text>
+
+  <line x1="734" y1="728" x2="766" y2="728" stroke="#ea580c" stroke-width="3"/>
+  <text x="772" y="732" font-size="10.5" fill="#1e293b">+3.3V Logic</text>
+
+  <line x1="858" y1="728" x2="890" y2="728" stroke="#7c3aed" stroke-width="3"/>
+  <text x="896" y="732" font-size="10.5" fill="#1e293b">Z-C (Zero-Cross)</text>
+
+  <line x1="1008" y1="728" x2="1040" y2="728" stroke="#0d9488" stroke-width="3"/>
+  <text x="1046" y="732" font-size="10.5" fill="#1e293b">PSM (TRIAC Trigger)</text>
+
+  <text x="44" y="762" font-size="10.2" fill="#475569">All 230V AC fan load wiring stays off-perfboard via WAGO 221-413 / screw terminals  •  Never tie AC Earth (PE) to DC GND  •  Solid = mandatory, dashed = optional / conceptual  •  Ref: docs/hardware/esp32-c6-ac-dimmer-wiring.md</text>
+</svg>
