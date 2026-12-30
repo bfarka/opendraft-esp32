@@ -194,7 +194,7 @@ make check-updates
 
 Automation keeps versions current without risking broken `main` builds:
 
-- **Weekly per-SDK PRs (`.github/workflows/sdk-updates.yml`):** Runs Mondays at 07:00 UTC (plus manual `workflow_dispatch` with a `dry_run` option). Opens/updates a separate PR (`chore/bump-<sdk>`) for each outdated SDK, flags Zephyr/RadiANT compatibility differences, and automatically invokes the reusable quality guard CI (`.github/workflows/ci.yml`) so every update PR gets the full lint, sanitizer, coverage, and dual-MCU build report before you merge.
+- **Weekly per-SDK PRs (`.github/workflows/sdk-updates.yml`):** Runs Mondays at 07:00 UTC (plus manual `workflow_dispatch` with a `dry_run` option). Opens/updates a separate PR (`chore/bump-<sdk>`) for each outdated SDK, tracks `zephyr` to the latest stable patch within `RadiANT`'s compatible minor line (holding back newer minor lines until `RadiANT` supports them), and automatically invokes the reusable quality guard CI (`.github/workflows/ci.yml`) so every update PR gets the full lint, sanitizer, coverage, and dual-MCU build report before you merge.
 - **GitHub Actions updates (`.github/dependabot.yml`):** Dependabot opens weekly PRs for `.github/workflows/*.yml` action versions.
 
 ### Quality Guards & PR Failure Reporting

@@ -135,6 +135,54 @@ def github_get_json(api_path: str, token: str | None = None) -> Any:
     raise RuntimeError(f"GitHub API error {exc.code} for {url}: {exc.reason}") from exc
 
 
+def select_compatible_zephyr_release(
+    releases: list[dict[str, Any]],
+    radiant_baseline: str | None,
+) -> tuple[str, str, str]:
+  """Select the latest stable Zephyr release matching RadiANT's tested minor line."""
+  stable: list[tuple[tuple[int, ...], dict[str, Any]]] = []
+  for rel in releases:
+    if rel.get("draft") or rel.get("prerelease"):
+      continue
+    tag = rel.get("tag_name", "")
+    ver = _version_tuple(tag)
+    if ver is None or len(ver) < 2:
+      continue
+    stable.append((ver, rel))
+
+  if not stable:
+    raise RuntimeError("No stable Zephyr releases found")
+
+  stable.sort(key=lambda pair: pair[0], reverse=True)
+  upstream_ver, upstream_rel = stable[0]
+  upstream_tag = upstream_rel["tag_name"]
+
+  selected_ver, selected_rel = upstream_ver, upstream_rel
+  base_ver = _version_tuple(radiant_baseline) if radiant_baseline else None
+  if base_ver and len(base_ver) >= 2:
+    matching = [pair for pair in stable if pair[0][:2] == base_ver[:2]]
+    if matching:
+      selected_ver, selected_rel = matching[0]
+
+  selected_tag = selected_rel["tag_name"]
+  selected_url = selected_rel.get(
+      "html_url", f"https://github.com/zephyrproject-rtos/zephyr/releases/tag/{selected_tag}"
+  )
+
+  if not radiant_baseline:
+    note = _zephyr_compat_note(selected_tag, None)
+  elif selected_tag != upstream_tag:
+    minor_line = f"{selected_ver[0]}.{selected_ver[1]}.x"
+    note = (
+        f"Compatible with RadiANT ({radiant_baseline}); upstream {upstream_tag} held back "
+        f"until RadiANT moves past {minor_line}."
+    )
+  else:
+    note = f"Compatible with RadiANT ({radiant_baseline})."
+
+  return selected_tag, selected_url, note
+
+
 def fetch_latest_info(token: str | None = None) -> tuple[dict[str, dict[str, str]], str | None]:
   pio_rel = github_get_json("repos/pioarduino/platform-espressif32/releases/latest", token)
   pio_tag = pio_rel["tag_name"]
@@ -154,9 +202,10 @@ def fetch_latest_info(token: str | None = None) -> tuple[dict[str, dict[str, str
   rad_west_text = base64.b64decode(rad_west_obj["content"]).decode("utf-8")
   radiant_baseline = _parse_radiant_tested_zephyr(rad_west_text)
 
-  zephyr_rel = github_get_json("repos/zephyrproject-rtos/zephyr/releases/latest", token)
-  zephyr_tag = zephyr_rel["tag_name"]
-  zephyr_url = zephyr_rel.get("html_url", f"https://github.com/zephyrproject-rtos/zephyr/releases/tag/{zephyr_tag}")
+  zephyr_releases = github_get_json("repos/zephyrproject-rtos/zephyr/releases?per_page=30", token)
+  zephyr_tag, zephyr_url, zephyr_note = select_compatible_zephyr_release(
+      zephyr_releases, radiant_baseline
+  )
 
   sdk_rel = github_get_json("repos/zephyrproject-rtos/sdk-ng/releases/latest", token)
   sdk_tag = sdk_rel["tag_name"]
@@ -173,7 +222,7 @@ def fetch_latest_info(token: str | None = None) -> tuple[dict[str, dict[str, str
       "zephyr": {
           "version": zephyr_tag,
           "url": zephyr_url,
-          "note": _zephyr_compat_note(zephyr_tag, radiant_baseline),
+          "note": zephyr_note,
       },
       "zephyr-sdk": {
           "version": sdk_ver,
