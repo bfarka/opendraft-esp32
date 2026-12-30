@@ -28,7 +28,7 @@ As an indoor cyclist, I want the ESP32 to scan for nearby BLE heart rate monitor
 ## Out of Scope
 
 - ANT+ heart rate straps.
-- Polar H10 raw EKG streaming.
+- Polar H10 raw EKG / PMD streaming (focus is strictly on plain standard GATT HR/BPM monitoring).
 - Simultaneous multi-strap aggregation.
 
 ## Open Questions
