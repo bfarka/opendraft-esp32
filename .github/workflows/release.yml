@@ -1,0 +1,272 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_type:
+        description: "Version bump type (fix = patch, release = minor)"
+        required: true
+        type: choice
+        default: fix
+        options:
+          - fix
+          - release
+          - major
+          - custom
+      custom_version:
+        description: "Explicit SemVer version (required only when release_type is custom, e.g. 0.2.0-rc.1)"
+        required: false
+        type: string
+        default: ""
+      draft:
+        description: "Create as a Draft GitHub Release instead of publishing immediately"
+        required: false
+        type: boolean
+        default: false
+      notes_summary:
+        description: "Optional 1-2 line summary shown on the ESP32 WebUI update prompt"
+        required: false
+        type: string
+        default: ""
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Resolve Release Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      commit_sha: ${{ steps.meta.outputs.commit_sha }}
+      notes_summary: ${{ steps.meta.outputs.notes_summary }}
+      should_create_tag: ${{ steps.meta.outputs.should_create_tag }}
+      is_draft: ${{ steps.meta.outputs.is_draft }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Compute version, tag, and release notes summary
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_TYPE: ${{ github.event.inputs.release_type || 'fix' }}
+          CUSTOM_VERSION: ${{ github.event.inputs.custom_version || '' }}
+          DRAFT_INPUT: ${{ github.event.inputs.draft || 'false' }}
+          NOTES_INPUT: ${{ github.event.inputs.notes_summary || '' }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            RESULT=$(python3 scripts/release_helper.py next-version \
+              --release-type custom \
+              --custom-version "$REF_NAME")
+            SHOULD_CREATE_TAG="false"
+            IS_DRAFT="false"
+          else
+            RESULT=$(git tag --list 'v*' | python3 scripts/release_helper.py next-version \
+              --release-type "$RELEASE_TYPE" \
+              --custom-version "$CUSTOM_VERSION" \
+              --tags-stdin)
+            SHOULD_CREATE_TAG="true"
+            IS_DRAFT="$DRAFT_INPUT"
+          fi
+
+          VERSION=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["version"])' "$RESULT")
+          TAG=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["tag"])' "$RESULT")
+          PRERELEASE=$(python3 -c 'import json,sys; print(str(json.loads(sys.argv[1])["prerelease"]).lower())' "$RESULT")
+
+          if [ "$SHOULD_CREATE_TAG" = "true" ] && git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "Error: tag ${TAG} already exists." >&2
+            exit 1
+          fi
+
+          if [ -n "$NOTES_INPUT" ]; then
+            SUMMARY=$(printf '%s\n' "$NOTES_INPUT" | python3 scripts/release_helper.py summarize-notes)
+          else
+            PREV_TAG=$(git describe --tags --abbrev=0 --exclude "$TAG" HEAD 2>/dev/null || true)
+            if [ -n "$PREV_TAG" ]; then
+              SUMMARY=$(git log --no-merges --pretty=format:'%s' "${PREV_TAG}..HEAD" | head -n 5 | python3 scripts/release_helper.py summarize-notes)
+            else
+              SUMMARY=$(git log --no-merges --pretty=format:'%s' -n 5 HEAD | python3 scripts/release_helper.py summarize-notes)
+            fi
+          fi
+
+          COMMIT_SHA=$(git rev-parse HEAD)
+          {
+            echo "version=${VERSION}"
+            echo "tag=${TAG}"
+            echo "prerelease=${PRERELEASE}"
+            echo "commit_sha=${COMMIT_SHA}"
+            echo "notes_summary=${SUMMARY}"
+            echo "should_create_tag=${SHOULD_CREATE_TAG}"
+            echo "is_draft=${IS_DRAFT}"
+          } >> "$GITHUB_OUTPUT"
+
+          echo "Prepared release ${TAG} (version=${VERSION}, prerelease=${PRERELEASE}, draft=${IS_DRAFT}, create_tag=${SHOULD_CREATE_TAG})"
+
+  ci:
+    name: Quality Guard CI
+    needs: [prepare]
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.prepare.outputs.commit_sha }}
+
+  publish:
+    name: Build & Publish Release Assets
+    needs: [prepare, ci]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.commit_sha }}
+          fetch-depth: 0
+
+      - name: Read Zephyr SDK version from versions.env
+        id: sdk-ver
+        run: |
+          source versions.env
+          echo "version=${ZEPHYR_SDK_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "install_dir=${GITHUB_WORKSPACE}/.local/zephyr-sdk-${ZEPHYR_SDK_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v6
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            pio-${{ runner.os }}-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Install WebUI dependencies
+        run: npm --prefix webui ci
+
+      - name: Install Zephyr host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build device-tree-compiler python3-venv xz-utils gperf ccache
+
+      - name: Cache Zephyr SDK (ARM-only)
+        id: cache-sdk
+        uses: actions/cache@v6
+        with:
+          path: .local/zephyr-sdk-${{ steps.sdk-ver.outputs.version }}
+          key: zephyr-sdk-${{ runner.os }}-${{ steps.sdk-ver.outputs.version }}-arm
+
+      - name: Install Zephyr SDK (ARM-only)
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        env:
+          ZEPHYR_SDK_VERSION: ${{ steps.sdk-ver.outputs.version }}
+          ZEPHYR_SDK_INSTALL_DIR: ${{ steps.sdk-ver.outputs.install_dir }}
+        run: |
+          mkdir -p .local /tmp/zsdk
+          curl -sSL -o /tmp/zsdk/minimal.tar.xz \
+            "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_SDK_VERSION}/zephyr-sdk-${ZEPHYR_SDK_VERSION}_linux-x86_64_minimal.tar.xz"
+          curl -sSL -o /tmp/zsdk/arm.tar.xz \
+            "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_SDK_VERSION}/toolchain_gnu_linux-x86_64_arm-zephyr-eabi.tar.xz"
+          tar -xf /tmp/zsdk/minimal.tar.xz -C .local
+          mkdir -p "${ZEPHYR_SDK_INSTALL_DIR}/gnu"
+          tar -xf /tmp/zsdk/arm.tar.xz -C "${ZEPHYR_SDK_INSTALL_DIR}/gnu"
+          "${ZEPHYR_SDK_INSTALL_DIR}/setup.sh" -c
+          rm -rf /tmp/zsdk
+
+      - name: Cache Zephyr west workspace & venv
+        uses: actions/cache@v6
+        with:
+          path: |
+            .zephyr
+            .venv-zephyr
+          key: zephyr-ws-${{ runner.os }}-${{ hashFiles('firmware/xiao-ant-bridge/west.yml') }}
+
+      - name: Build versioned ESP32-C6 and XIAO nRF52840 firmware
+        env:
+          OPENDRAFT_VERSION: ${{ needs.prepare.outputs.version }}
+          ZEPHYR_SDK_INSTALL_DIR: ${{ steps.sdk-ver.outputs.install_dir }}
+        run: |
+          set -euo pipefail
+          make build-esp32
+          make xiao-setup
+          make build-xiao
+
+      - name: Package release assets, manifest.json, and SHA256SUMS.txt
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          NOTES_SUMMARY: ${{ needs.prepare.outputs.notes_summary }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          rm -rf release-assets
+          mkdir -p release-assets
+          cp .pio/build/esp32-c6-devkitm-1/firmware.bin "release-assets/opendraft-esp32-c6-${TAG}.bin"
+          cp .pio/build/esp32-c6-devkitm-1/firmware.factory.bin "release-assets/opendraft-esp32-c6-${TAG}.factory.bin"
+          cp firmware/xiao-ant-bridge/build/zephyr/zephyr.uf2 "release-assets/opendraft-xiao-nrf52840-${TAG}.uf2"
+
+          python3 scripts/release_helper.py manifest \
+            --version "$VERSION" \
+            --repo "$REPO" \
+            --board esp32-c6-devkitm-1 \
+            --firmware "release-assets/opendraft-esp32-c6-${TAG}.bin" \
+            --notes "$NOTES_SUMMARY" \
+            --out release-assets/manifest.json \
+            --sha256sums-out release-assets/SHA256SUMS.txt \
+            --extra-asset "release-assets/opendraft-esp32-c6-${TAG}.factory.bin" \
+            --extra-asset "release-assets/opendraft-xiao-nrf52840-${TAG}.uf2"
+
+          ls -lh release-assets/
+          cat release-assets/manifest.json
+
+      - name: Push git tag and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          COMMIT_SHA: ${{ needs.prepare.outputs.commit_sha }}
+          SHOULD_CREATE_TAG: ${{ needs.prepare.outputs.should_create_tag }}
+          IS_DRAFT: ${{ needs.prepare.outputs.is_draft }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          if [ "$SHOULD_CREATE_TAG" = "true" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" "$COMMIT_SHA" -m "Release $TAG"
+            git push origin "refs/tags/${TAG}"
+          fi
+
+          FLAGS=(--title "$TAG" --generate-notes)
+          if [ "$IS_DRAFT" = "true" ]; then
+            FLAGS+=(--draft)
+          fi
+          if [ "$PRERELEASE" = "true" ]; then
+            FLAGS+=(--prerelease)
+          fi
+
+          gh release create "$TAG" release-assets/* "${FLAGS[@]}"

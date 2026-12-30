@@ -83,6 +83,59 @@ export function mockApiPlugin(): Plugin {
   let scanTimer: ReturnType<typeof setTimeout> | null = null;
   let testTimer: ReturnType<typeof setTimeout> | null = null;
   let switchTimer: ReturnType<typeof setTimeout> | null = null;
+  let otaTimer: ReturnType<typeof setInterval> | null = null;
+
+  let currentVersion = "0.1.0-dev";
+  const ota = {
+    state: "IDLE" as
+      | "IDLE"
+      | "CHECKING"
+      | "UP_TO_DATE"
+      | "UPDATE_AVAILABLE"
+      | "DOWNLOADING"
+      | "UPLOADING"
+      | "VERIFYING"
+      | "REBOOTING"
+      | "ERROR",
+    activeSlot: "app0",
+    autoCheck: true,
+    skippedVersion: "",
+    updateAvailable: false,
+    latestVersion: "",
+    releaseNotes: "",
+    releaseUrl: "",
+    firmwareSize: 0,
+    bytesWritten: 0,
+    totalBytes: 0,
+    progress: 0,
+    lastError: "",
+    checkedOnce: false,
+  };
+
+  function otaBannerVisible(): boolean {
+    if (!ota.updateAvailable || !ota.latestVersion) return false;
+    if (
+      ota.state === "DOWNLOADING" ||
+      ota.state === "UPLOADING" ||
+      ota.state === "VERIFYING" ||
+      ota.state === "REBOOTING"
+    ) {
+      return false;
+    }
+    return ota.skippedVersion !== ota.latestVersion;
+  }
+
+  function otaDto() {
+    return {
+      ...ota,
+      currentVersion,
+      bannerVisible: otaBannerVisible(),
+      canInstall:
+        ota.updateAvailable && state.state === "STA_CONNECTED" && ota.state === "UPDATE_AVAILABLE",
+      fanRunning: false,
+      lastCheckAgeMs: ota.checkedOnce ? 5000 : 0,
+    };
+  }
 
   const state: MockWifiConfig = {
     mode: "AP",
@@ -135,7 +188,7 @@ export function mockApiPlugin(): Plugin {
 
         if (req.method === "GET" && url === "/api/state") {
           sendJson(res, 200, {
-            version: "0.1.0-dev",
+            version: currentVersion,
             uptimeMs: Date.now() - bootTime,
             wifi: {
               mode: state.mode,
@@ -151,6 +204,135 @@ export function mockApiPlugin(): Plugin {
             },
             fan: { available: false, running: false, mode: "AUTO", speed: 0 },
             hr: { available: false, status: "UNAVAILABLE", bpm: 0, deviceId: 0 },
+            ota: {
+              state: ota.state,
+              updateAvailable: ota.updateAvailable,
+              bannerVisible: otaBannerVisible(),
+              latestVersion: ota.latestVersion,
+              progress: ota.progress,
+            },
+          });
+          return;
+        }
+
+        if (req.method === "GET" && url === "/api/ota") {
+          sendJson(res, 200, otaDto());
+          return;
+        }
+
+        if (req.method === "POST" && url === "/api/ota/check") {
+          ota.state = "CHECKING";
+          ota.lastError = "";
+          if (otaTimer) clearInterval(otaTimer);
+          setTimeout(() => {
+            ota.checkedOnce = true;
+            ota.latestVersion = "0.1.1";
+            ota.updateAvailable = currentVersion !== "0.1.1";
+            ota.state = ota.updateAvailable ? "UPDATE_AVAILABLE" : "UP_TO_DATE";
+            ota.releaseNotes = "Fix Wi-Fi reconnect backoff after router reboot";
+            ota.releaseUrl = "https://github.com/bfarka/opendraft-esp32/releases/tag/v0.1.1";
+            ota.firmwareSize = 1245184;
+          }, 800);
+          sendJson(res, 202, {
+            ok: true,
+            action: "OTA_CHECK",
+            message: "Checking GitHub Releases for updates",
+            apSsid: state.apSsid,
+            apIp: state.apIp,
+          });
+          return;
+        }
+
+        if (req.method === "POST" && url === "/api/ota/install") {
+          if (!ota.updateAvailable) {
+            sendJson(res, 409, { ok: false, error: "No update available to install" });
+            return;
+          }
+          ota.state = "DOWNLOADING";
+          ota.progress = 0;
+          ota.totalBytes = ota.firmwareSize || 1245184;
+          ota.bytesWritten = 0;
+          if (otaTimer) clearInterval(otaTimer);
+          otaTimer = setInterval(() => {
+            ota.progress = Math.min(100, ota.progress + 20);
+            ota.bytesWritten = Math.round((ota.totalBytes * ota.progress) / 100);
+            if (ota.progress >= 100) {
+              if (otaTimer) clearInterval(otaTimer);
+              ota.state = "VERIFYING";
+              setTimeout(() => {
+                ota.state = "REBOOTING";
+                setTimeout(() => {
+                  currentVersion = ota.latestVersion || "0.1.1";
+                  ota.activeSlot = ota.activeSlot === "app0" ? "app1" : "app0";
+                  ota.updateAvailable = false;
+                  ota.state = "UP_TO_DATE";
+                  ota.progress = 0;
+                }, 2200);
+              }, 700);
+            }
+          }, 400);
+          sendJson(res, 202, {
+            ok: true,
+            action: "OTA_INSTALL",
+            message: "Downloading and verifying firmware update",
+            apSsid: state.apSsid,
+            apIp: state.apIp,
+          });
+          return;
+        }
+
+        if (req.method === "POST" && url === "/api/ota/skip") {
+          if (ota.latestVersion) {
+            ota.skippedVersion = ota.latestVersion;
+          }
+          sendJson(res, 200, {
+            ok: true,
+            action: "OTA_SKIP",
+            message: "Skipped available version",
+            apSsid: state.apSsid,
+            apIp: state.apIp,
+          });
+          return;
+        }
+
+        if (req.method === "POST" && url === "/api/ota/config") {
+          try {
+            const body = await readBody(req);
+            if (typeof body.autoCheck === "boolean") {
+              ota.autoCheck = body.autoCheck;
+            }
+            sendJson(res, 200, {
+              ok: true,
+              action: "OTA_CONFIG",
+              message: ota.autoCheck
+                ? "Automatic update checks enabled"
+                : "Automatic update checks disabled",
+              apSsid: state.apSsid,
+              apIp: state.apIp,
+            });
+          } catch {
+            sendJson(res, 400, { ok: false, error: "Invalid JSON payload" });
+          }
+          return;
+        }
+
+        if (req.method === "POST" && url === "/api/ota/upload") {
+          req.on("data", () => {
+            // Drain upload payload in mock mode.
+          });
+          req.on("end", () => {
+            ota.state = "REBOOTING";
+            setTimeout(() => {
+              ota.activeSlot = ota.activeSlot === "app0" ? "app1" : "app0";
+              ota.state = "IDLE";
+            }, 2200);
+            sendJson(res, 200, {
+              ok: true,
+              action: "REBOOTING",
+              message: "Firmware uploaded and verified — rebooting",
+              apSsid: state.apSsid,
+              apIp: state.apIp,
+            });
           });
           return;
         }

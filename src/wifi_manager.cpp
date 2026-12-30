@@ -100,10 +100,10 @@ void WifiManager::begin(uint32_t now_ms) {
 
   const WifiActions actions = sm_.begin(initial, now_ms);
   applyActions(actions, now_ms);
-  updateLed(now_ms);
+  updateLed(now_ms, false);
 }
 
-void WifiManager::tick(uint32_t now_ms) {
+void WifiManager::tick(uint32_t now_ms, bool ota_flashing) {
   // 1. Hardware BOOT button (GPIO9) 5-second Wi-Fi-only reset.
   const bool pressed = digitalRead(boot_button_pin_) == LOW;
   if (reset_button_.update(pressed, now_ms)) {
@@ -210,7 +210,7 @@ void WifiManager::tick(uint32_t now_ms) {
   }
 
   // 6. RGB status LED.
-  updateLed(now_ms);
+  updateLed(now_ms, ota_flashing);
 }
 
 void WifiManager::applyActions(const WifiActions& actions, uint32_t /*now_ms*/) {
@@ -389,12 +389,12 @@ void WifiManager::handleScanTick() {
   }
 }
 
-void WifiManager::updateLed(uint32_t now_ms) {
+void WifiManager::updateLed(uint32_t now_ms, bool ota_flashing) {
   xSemaphoreTake(mutex_, portMAX_DELAY);
   const WifiRuntimeState st = sm_.state();
   xSemaphoreGive(mutex_);
 
-  const RgbColor color = computeWifiLedColor(st, reset_button_.isHolding(), now_ms);
+  const RgbColor color = computeWifiLedColor(st, reset_button_.isHolding(), now_ms, ota_flashing);
   if (!led_initialized_ || color != last_led_color_) {
     rgbLedWrite(static_cast<uint8_t>(status_led_pin_), color.r, color.g, color.b);
     last_led_color_ = color;
@@ -438,6 +438,13 @@ bool WifiManager::isApActive() const {
   const bool active = isApActiveState(sm_.state());
   xSemaphoreGive(mutex_);
   return active;
+}
+
+bool WifiManager::isStaConnected() const {
+  xSemaphoreTake(mutex_, portMAX_DELAY);
+  const bool connected = sm_.state() == WifiRuntimeState::kStaConnected;
+  xSemaphoreGive(mutex_);
+  return connected && WiFi.status() == WL_CONNECTED;
 }
 
 bool WifiManager::requestScan() {

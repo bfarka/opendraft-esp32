@@ -1,6 +1,7 @@
 #include "http_server.h"
 
 #include <opendraft/api_codec.h>
+#include <opendraft/ota_manifest.h>
 #include <opendraft/version.h>
 #include <opendraft/webui_assets_gen.h>
 
@@ -11,6 +12,7 @@ namespace {
 
 constexpr size_t kMaxRequestBodyBytes = 1024;
 constexpr size_t kJsonResponseBufSize = 2048;
+constexpr size_t kUploadChunkSize = 2048;
 
 bool hasFileExtension(const char* path) {
   const char* slash = std::strrchr(path, '/');
@@ -46,11 +48,11 @@ void stripQuery(const char* uri, char* out, size_t out_size) {
   out[n] = '\0';
 }
 
-WifiManager* wifiFromReq(httpd_req_t* req) { return static_cast<WifiManager*>(req->user_ctx); }
+HttpServer* serverFromReq(httpd_req_t* req) { return static_cast<HttpServer*>(req->user_ctx); }
 
 }  // namespace
 
-HttpServer::HttpServer(WifiManager& wifi) : wifi_(wifi) {}
+HttpServer::HttpServer(WifiManager& wifi, OtaManager& ota) : wifi_(wifi), ota_(ota) {}
 
 esp_err_t HttpServer::sendJson(httpd_req_t* req, const char* status, const char* body, size_t len) {
   httpd_resp_set_status(req, status);
@@ -67,9 +69,10 @@ esp_err_t HttpServer::sendError(httpd_req_t* req, const char* status, const char
 }
 
 esp_err_t HttpServer::handleGetState(httpd_req_t* req) {
-  const WifiManager* wifi = wifiFromReq(req);
-  const DeviceStateView view = wifi->getDeviceStateSnapshot(firmwareVersion(), millis());
-  char buf[768] = {};
+  const HttpServer* self = serverFromReq(req);
+  DeviceStateView view = self->wifi_.getDeviceStateSnapshot(firmwareVersion(), millis());
+  view.ota = self->ota_.getSummarySnapshot();
+  char buf[1024] = {};
   size_t len = 0;
   if (!encodeDeviceStateJson(view, buf, sizeof(buf), &len)) {
     return sendError(req, "500 Internal Server Error", "Response encoding overflow");
@@ -78,8 +81,8 @@ esp_err_t HttpServer::handleGetState(httpd_req_t* req) {
 }
 
 esp_err_t HttpServer::handleGetWifi(httpd_req_t* req) {
-  const WifiManager* wifi = wifiFromReq(req);
-  const WifiStatusSnapshot snap = wifi->getWifiStatusSnapshot();
+  const HttpServer* self = serverFromReq(req);
+  const WifiStatusSnapshot snap = self->wifi_.getWifiStatusSnapshot();
   char buf[768] = {};
   size_t len = 0;
   if (!encodeWifiStatusJson(snap.config, snap.state, snap.hw, snap.sta_test, snap.active_ip, buf,
@@ -114,8 +117,8 @@ esp_err_t HttpServer::handlePostWifi(httpd_req_t* req) {
     return sendError(req, "400 Bad Request", err);
   }
 
-  WifiManager* wifi = wifiFromReq(req);
-  const ConfigSubmitResult res = wifi->submitConfigPatch(patch);
+  HttpServer* self = serverFromReq(req);
+  const ConfigSubmitResult res = self->wifi_.submitConfigPatch(patch);
   if (res.status == ConfigSubmitStatus::kInvalidInput) {
     return sendError(req, "400 Bad Request", res.message);
   }
@@ -134,9 +137,9 @@ esp_err_t HttpServer::handlePostWifi(httpd_req_t* req) {
 }
 
 esp_err_t HttpServer::handlePostScan(httpd_req_t* req) {
-  WifiManager* wifi = wifiFromReq(req);
-  wifi->requestScan();
-  const WifiStatusSnapshot snap = wifi->getWifiStatusSnapshot();
+  HttpServer* self = serverFromReq(req);
+  self->wifi_.requestScan();
+  const WifiStatusSnapshot snap = self->wifi_.getWifiStatusSnapshot();
   char out[256] = {};
   size_t len = 0;
   encodeActionResponseJson(true, "SCAN_STARTED", "Scanning nearby networks", snap.config.ap_ssid,
@@ -145,8 +148,8 @@ esp_err_t HttpServer::handlePostScan(httpd_req_t* req) {
 }
 
 esp_err_t HttpServer::handleGetScan(httpd_req_t* req) {
-  const WifiManager* wifi = wifiFromReq(req);
-  const WifiScanList list = wifi->getScanSnapshot();
+  const HttpServer* self = serverFromReq(req);
+  const WifiScanList list = self->wifi_.getScanSnapshot();
   char buf[kJsonResponseBufSize] = {};
   size_t len = 0;
   if (!encodeWifiScanJson(list, buf, sizeof(buf), &len)) {
@@ -156,12 +159,150 @@ esp_err_t HttpServer::handleGetScan(httpd_req_t* req) {
 }
 
 esp_err_t HttpServer::handlePostReset(httpd_req_t* req) {
-  WifiManager* wifi = wifiFromReq(req);
-  wifi->requestResetToAp();
+  HttpServer* self = serverFromReq(req);
+  self->wifi_.requestResetToAp();
   char out[256] = {};
   size_t len = 0;
   encodeActionResponseJson(true, "RESET_AP", "Resetting Wi-Fi back to open Access Point opendraft",
                            kDefaultApSsid, kApIpAddress, out, sizeof(out), &len);
+  return sendJson(req, "200 OK", out, len);
+}
+
+esp_err_t HttpServer::handleGetOta(httpd_req_t* req) {
+  const HttpServer* self = serverFromReq(req);
+  const OtaStatusView view =
+      self->ota_.getStatusSnapshot(millis(), self->wifi_.isStaConnected(), /*fan_running=*/false);
+  char buf[1024] = {};
+  size_t len = 0;
+  if (!encodeOtaStatusJson(view, buf, sizeof(buf), &len)) {
+    return sendError(req, "500 Internal Server Error", "OTA response encoding overflow");
+  }
+  return sendJson(req, "200 OK", buf, len);
+}
+
+esp_err_t HttpServer::handlePostOtaCheck(httpd_req_t* req) {
+  HttpServer* self = serverFromReq(req);
+  const OtaActionResult res = self->ota_.requestManualCheck(millis(), self->wifi_.isStaConnected());
+  if (!res.accepted) {
+    return sendError(req, "409 Conflict", res.message);
+  }
+  const WifiStatusSnapshot snap = self->wifi_.getWifiStatusSnapshot();
+  char out[256] = {};
+  size_t len = 0;
+  encodeActionResponseJson(true, "OTA_CHECK", res.message, snap.config.ap_ssid, kApIpAddress, out,
+                           sizeof(out), &len);
+  return sendJson(req, "202 Accepted", out, len);
+}
+
+esp_err_t HttpServer::handlePostOtaInstall(httpd_req_t* req) {
+  HttpServer* self = serverFromReq(req);
+  const OtaActionResult res = self->ota_.requestGithubInstall(
+      millis(), self->wifi_.isStaConnected(), /*fan_running=*/false);
+  if (!res.accepted) {
+    return sendError(req, "409 Conflict", res.message);
+  }
+  const WifiStatusSnapshot snap = self->wifi_.getWifiStatusSnapshot();
+  char out[256] = {};
+  size_t len = 0;
+  encodeActionResponseJson(true, "OTA_INSTALL", res.message, snap.config.ap_ssid, kApIpAddress, out,
+                           sizeof(out), &len);
+  return sendJson(req, "202 Accepted", out, len);
+}
+
+esp_err_t HttpServer::handlePostOtaSkip(httpd_req_t* req) {
+  HttpServer* self = serverFromReq(req);
+  const OtaActionResult res = self->ota_.skipAvailableVersion();
+  const WifiStatusSnapshot snap = self->wifi_.getWifiStatusSnapshot();
+  char out[256] = {};
+  size_t len = 0;
+  encodeActionResponseJson(true, "OTA_SKIP", res.message, snap.config.ap_ssid, kApIpAddress, out,
+                           sizeof(out), &len);
+  return sendJson(req, "200 OK", out, len);
+}
+
+esp_err_t HttpServer::handlePostOtaConfig(httpd_req_t* req) {
+  if (req->content_len == 0 || req->content_len > kMaxRequestBodyBytes) {
+    return sendError(req, "400 Bad Request", "Invalid request body size");
+  }
+  char body[kMaxRequestBodyBytes + 1] = {};
+  size_t received = 0;
+  while (received < req->content_len) {
+    const int n = httpd_req_recv(req, body + received, req->content_len - received);
+    if (n <= 0) {
+      if (n == HTTPD_SOCK_ERR_TIMEOUT) {
+        continue;
+      }
+      return sendError(req, "400 Bad Request", "Failed to read request body");
+    }
+    received += static_cast<size_t>(n);
+  }
+  body[received] = '\0';
+
+  bool has_auto = false;
+  bool auto_val = true;
+  const char* err = nullptr;
+  if (!decodeOtaConfigPatchJson(body, received, has_auto, auto_val, &err)) {
+    return sendError(req, "400 Bad Request", err);
+  }
+
+  HttpServer* self = serverFromReq(req);
+  const char* msg = "No OTA settings changed";
+  if (has_auto) {
+    const OtaActionResult res =
+        self->ota_.setAutoCheck(auto_val, millis(), self->wifi_.isStaConnected());
+    msg = res.message;
+  }
+  const WifiStatusSnapshot snap = self->wifi_.getWifiStatusSnapshot();
+  char out[256] = {};
+  size_t len = 0;
+  encodeActionResponseJson(true, "OTA_CONFIG", msg, snap.config.ap_ssid, kApIpAddress, out,
+                           sizeof(out), &len);
+  return sendJson(req, "200 OK", out, len);
+}
+
+esp_err_t HttpServer::handlePostOtaUpload(httpd_req_t* req) {
+  HttpServer* self = serverFromReq(req);
+  if (req->content_len == 0 || req->content_len > kMaxOtaPartitionBytes) {
+    return sendError(req, "400 Bad Request",
+                     "Firmware file size is invalid or exceeds 1984 KB OTA slot");
+  }
+
+  const char* err = nullptr;
+  if (!self->ota_.beginManualUpload(static_cast<uint32_t>(req->content_len), /*fan_running=*/false,
+                                    &err)) {
+    return sendError(req, "409 Conflict", err != nullptr ? err : "Cannot start firmware upload");
+  }
+
+  static uint8_t chunk[kUploadChunkSize];
+  size_t remaining = req->content_len;
+  int timeouts = 0;
+  while (remaining > 0) {
+    const size_t to_read = remaining < sizeof(chunk) ? remaining : sizeof(chunk);
+    const int n = httpd_req_recv(req, reinterpret_cast<char*>(chunk), to_read);
+    if (n <= 0) {
+      if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 10) {
+        continue;
+      }
+      self->ota_.abortManualUpload("Upload interrupted before completion", millis());
+      return sendError(req, "400 Bad Request", "Upload interrupted before completion");
+    }
+    timeouts = 0;
+    if (!self->ota_.writeManualUploadChunk(chunk, static_cast<size_t>(n), &err)) {
+      self->ota_.abortManualUpload(err != nullptr ? err : "Firmware write failed", millis());
+      return sendError(req, "400 Bad Request", err != nullptr ? err : "Firmware write failed");
+    }
+    remaining -= static_cast<size_t>(n);
+  }
+
+  if (!self->ota_.finishManualUpload(millis(), &err)) {
+    return sendError(req, "400 Bad Request", err != nullptr ? err : "Firmware verification failed");
+  }
+
+  const WifiStatusSnapshot snap = self->wifi_.getWifiStatusSnapshot();
+  char out[256] = {};
+  size_t len = 0;
+  encodeActionResponseJson(true, "REBOOTING", "Firmware uploaded and verified — rebooting",
+                           snap.config.ap_ssid, kApIpAddress, out, sizeof(out), &len);
   return sendJson(req, "200 OK", out, len);
 }
 
@@ -173,15 +314,15 @@ esp_err_t HttpServer::handleStaticOrCaptive(httpd_req_t* req) {
     return sendError(req, "404 Not Found", "API endpoint not found");
   }
 
-  const WifiManager* wifi = wifiFromReq(req);
-  const bool ap_active = wifi->isApActive();
+  const HttpServer* self = serverFromReq(req);
+  const bool ap_active = self->wifi_.isApActive();
 
   if (ap_active) {
     bool redirect = isCaptivePortalProbePath(path);
     if (!redirect) {
       char host[96] = {};
       if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) == ESP_OK) {
-        const WifiStatusSnapshot snap = wifi->getWifiStatusSnapshot();
+        const WifiStatusSnapshot snap = self->wifi_.getWifiStatusSnapshot();
         redirect = shouldRedirectCaptivePortal(true, host, kApIpAddress, snap.config.hostname);
       }
     }
@@ -227,10 +368,12 @@ bool HttpServer::start() {
 
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.uri_match_fn = httpd_uri_match_wildcard;
-  config.max_uri_handlers = 16;
+  config.max_uri_handlers = 20;
   config.max_open_sockets = 7;
   config.lru_purge_enable = true;
-  config.stack_size = 8192;
+  config.stack_size = 10240;
+  config.recv_wait_timeout = 15;
+  config.send_wait_timeout = 15;
 
   if (httpd_start(&server_, &config) != ESP_OK) {
     Serial.println("[http] failed to start esp_http_server");
@@ -239,13 +382,19 @@ bool HttpServer::start() {
   }
 
   const httpd_uri_t routes[] = {
-      {"/api/state", HTTP_GET, handleGetState, &wifi_},
-      {"/api/wifi", HTTP_GET, handleGetWifi, &wifi_},
-      {"/api/wifi", HTTP_POST, handlePostWifi, &wifi_},
-      {"/api/wifi/scan", HTTP_POST, handlePostScan, &wifi_},
-      {"/api/wifi/scan", HTTP_GET, handleGetScan, &wifi_},
-      {"/api/wifi/reset", HTTP_POST, handlePostReset, &wifi_},
-      {"/*", HTTP_GET, handleStaticOrCaptive, &wifi_},
+      {"/api/state", HTTP_GET, handleGetState, this},
+      {"/api/wifi", HTTP_GET, handleGetWifi, this},
+      {"/api/wifi", HTTP_POST, handlePostWifi, this},
+      {"/api/wifi/scan", HTTP_POST, handlePostScan, this},
+      {"/api/wifi/scan", HTTP_GET, handleGetScan, this},
+      {"/api/wifi/reset", HTTP_POST, handlePostReset, this},
+      {"/api/ota", HTTP_GET, handleGetOta, this},
+      {"/api/ota/check", HTTP_POST, handlePostOtaCheck, this},
+      {"/api/ota/install", HTTP_POST, handlePostOtaInstall, this},
+      {"/api/ota/skip", HTTP_POST, handlePostOtaSkip, this},
+      {"/api/ota/config", HTTP_POST, handlePostOtaConfig, this},
+      {"/api/ota/upload", HTTP_POST, handlePostOtaUpload, this},
+      {"/*", HTTP_GET, handleStaticOrCaptive, this},
   };
 
   for (const httpd_uri_t& r : routes) {

@@ -2,6 +2,7 @@
 #include <opendraft/version.h>
 
 #include "http_server.h"
+#include "ota_manager.h"
 #include "wifi_manager.h"
 
 namespace {
@@ -17,7 +18,8 @@ constexpr uint32_t kHeartbeatMs = 5000;
 
 uint32_t g_last_heartbeat_ms = 0;
 opendraft::WifiManager g_wifi_manager(kStatusLedPin, kBootButtonPin);
-opendraft::HttpServer g_http_server(g_wifi_manager);
+opendraft::OtaManager g_ota_manager;
+opendraft::HttpServer g_http_server(g_wifi_manager, g_ota_manager);
 
 }  // namespace
 
@@ -29,14 +31,18 @@ void setup() {
       kUartRxPin, kUartTxPin, kZeroCrossPin, kDimmerPsmPin, kStatusLedPin, kBootButtonPin);
 
   const uint32_t now = millis();
+  g_ota_manager.begin(opendraft::firmwareVersion(), now);
   g_wifi_manager.begin(now);
-  g_http_server.start();
+  if (g_http_server.start()) {
+    g_ota_manager.confirmRunningAppIfHealthy();
+  }
   g_last_heartbeat_ms = now;
 }
 
 void loop() {
   const uint32_t now = millis();
-  g_wifi_manager.tick(now);
+  g_ota_manager.tick(now, g_wifi_manager.isStaConnected(), /*fan_running=*/false);
+  g_wifi_manager.tick(now, g_ota_manager.isFlashing());
 
   if (now - g_last_heartbeat_ms >= kHeartbeatMs) {
     g_last_heartbeat_ms = now;

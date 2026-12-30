@@ -39,12 +39,13 @@ class WifiManager {
   WifiManager(int status_led_pin, int boot_button_pin);
 
   void begin(uint32_t now_ms);
-  void tick(uint32_t now_ms);
+  void tick(uint32_t now_ms, bool ota_flashing = false);
 
   // Thread-safe methods callable from esp_http_server (httpd task).
   DeviceStateView getDeviceStateSnapshot(const char* version, uint32_t now_ms) const;
   WifiStatusSnapshot getWifiStatusSnapshot() const;
   bool isApActive() const;
+  bool isStaConnected() const;
   bool requestScan();
   WifiScanList getScanSnapshot() const;
   ConfigSubmitResult submitConfigPatch(const WifiConfigPatch& patch);
@@ -63,7 +64,7 @@ class WifiManager {
   void stopDnsIfNeeded();
   void restartMdns(const char* hostname);
   void handleScanTick();
-  void updateLed(uint32_t now_ms);
+  void updateLed(uint32_t now_ms, bool ota_flashing);
 
   static const char* disconnectReasonToText(uint8_t reason);
 
