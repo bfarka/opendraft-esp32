@@ -1,0 +1,293 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint & Static Analysis
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang-format and cppcheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang-format cppcheck
+
+      - name: Run formatting and static analysis
+        run: |
+          mkdir -p ci-logs
+          set -o pipefail
+          make lint 2>&1 | tee ci-logs/lint.log
+
+      - name: Upload lint logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-logs-lint
+          path: ci-logs/
+          retention-days: 7
+
+  esp32-c6:
+    name: ESP32-C6 Tests (ASan/UBSan/LSan) & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            pio-${{ runner.os }}-
+
+      - name: Install PlatformIO and gcovr
+        run: pip install --upgrade platformio gcovr
+
+      - name: Run native unit tests with ASan/UBSan/LSan and coverage
+        run: |
+          mkdir -p ci-logs
+          set -o pipefail
+          ASAN_OPTIONS=detect_leaks=1 make coverage 2>&1 | tee ci-logs/esp32-test.log
+
+      - name: Build ESP32-C6 firmware
+        run: |
+          mkdir -p ci-logs
+          set -o pipefail
+          make build-esp32 2>&1 | tee ci-logs/esp32-build.log
+          test -f .pio/build/esp32-c6-devkitm-1/firmware.bin
+
+      - name: Upload ESP32-C6 logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-logs-esp32
+          path: ci-logs/
+          retention-days: 7
+
+  xiao-nrf52840:
+    name: XIAO nRF52840 Zephyr + RadiANT Build
+    runs-on: ubuntu-latest
+    env:
+      ZEPHYR_SDK_VERSION: "1.0.1"
+      ZEPHYR_SDK_INSTALL_DIR: ${{ github.workspace }}/.local/zephyr-sdk-1.0.1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Zephyr host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build device-tree-compiler python3-venv xz-utils gperf ccache
+
+      - name: Cache Zephyr SDK (ARM-only)
+        id: cache-sdk
+        uses: actions/cache@v4
+        with:
+          path: .local/zephyr-sdk-1.0.1
+          key: zephyr-sdk-${{ runner.os }}-${{ env.ZEPHYR_SDK_VERSION }}-arm
+
+      - name: Install Zephyr SDK (ARM-only)
+        if: steps.cache-sdk.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .local /tmp/zsdk
+          curl -sSL -o /tmp/zsdk/minimal.tar.xz \
+            "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_SDK_VERSION}/zephyr-sdk-${ZEPHYR_SDK_VERSION}_linux-x86_64_minimal.tar.xz"
+          curl -sSL -o /tmp/zsdk/arm.tar.xz \
+            "https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v${ZEPHYR_SDK_VERSION}/toolchain_gnu_linux-x86_64_arm-zephyr-eabi.tar.xz"
+          tar -xf /tmp/zsdk/minimal.tar.xz -C .local
+          mkdir -p "${ZEPHYR_SDK_INSTALL_DIR}/gnu"
+          tar -xf /tmp/zsdk/arm.tar.xz -C "${ZEPHYR_SDK_INSTALL_DIR}/gnu"
+          "${ZEPHYR_SDK_INSTALL_DIR}/setup.sh" -c
+          rm -rf /tmp/zsdk
+
+      - name: Cache Zephyr west workspace & venv
+        uses: actions/cache@v4
+        with:
+          path: |
+            .zephyr
+            .venv-zephyr
+          key: zephyr-ws-${{ runner.os }}-${{ hashFiles('firmware/xiao-ant-bridge/west.yml') }}
+
+      - name: Setup west workspace & build XIAO firmware
+        run: |
+          mkdir -p ci-logs
+          set -o pipefail
+          make xiao-setup 2>&1 | tee ci-logs/xiao-setup.log
+          make build-xiao 2>&1 | tee ci-logs/xiao-build.log
+
+      - name: Upload XIAO logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-logs-xiao
+          path: ci-logs/
+          retention-days: 7
+
+  pr-report:
+    name: PR Quality Guard Report
+    needs: [lint, esp32-c6, xiao-nrf52840]
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Download CI logs
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          path: downloaded-logs
+          merge-multiple: true
+
+      - name: Build summary and update sticky PR comment
+        uses: actions/github-script@v7
+        env:
+          LINT_RESULT: ${{ needs.lint.result }}
+          ESP32_RESULT: ${{ needs.esp32-c6.result }}
+          XIAO_RESULT: ${{ needs.xiao-nrf52840.result }}
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+
+            const marker = '<!-- opendraft-ci-report -->';
+            const checks = [
+              { name: 'Lint & Static Analysis', result: process.env.LINT_RESULT, logs: ['lint.log'] },
+              { name: 'ESP32-C6 Tests (ASan/UBSan/LSan) & Build', result: process.env.ESP32_RESULT, logs: ['esp32-test.log', 'esp32-build.log'] },
+              { name: 'XIAO nRF52840 Zephyr + RadiANT Build', result: process.env.XIAO_RESULT, logs: ['xiao-setup.log', 'xiao-build.log'] },
+            ];
+
+            const badge = (r) => r === 'success' ? '✅ Pass' : r === 'skipped' ? '⏭️ Skipped' : '❌ Fail';
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const allOk = checks.every((c) => c.result === 'success');
+
+            let covRow = '';
+            let covDetails = '';
+            const covJsonPath = path.join('downloaded-logs', 'coverage-summary.json');
+            const covTxtPath = path.join('downloaded-logs', 'coverage-summary.txt');
+            if (fs.existsSync(covJsonPath)) {
+              try {
+                const cov = JSON.parse(fs.readFileSync(covJsonPath, 'utf8'));
+                const lp = Number(cov.line_percent ?? 0).toFixed(1);
+                const bp = Number(cov.branch_percent ?? 0).toFixed(1);
+                covRow = `| Test Coverage (\`lib/\`) | 📊 Lines **${lp}%** (${cov.line_covered}/${cov.line_total}) · Branches **${bp}%** (${cov.branch_covered}/${cov.branch_total}) |`;
+              } catch (err) {
+                core.warning(`Failed to parse coverage-summary.json: ${err.message}`);
+              }
+            }
+            if (fs.existsSync(covTxtPath)) {
+              const covTxt = fs.readFileSync(covTxtPath, 'utf8').trim();
+              if (covTxt) {
+                covDetails = [
+                  '',
+                  '<details><summary>📊 Per-file coverage table (<code>lib/</code>)</summary>',
+                  '',
+                  '```text',
+                  covTxt,
+                  '```',
+                  '',
+                  '</details>',
+                ].join('\n');
+              }
+            }
+
+            const lines = [
+              marker,
+              allOk
+                ? '### ✅ opendraft-esp32 Quality Guard: All Checks Passed'
+                : '### ❌ opendraft-esp32 Quality Guard: One or More Checks Failed',
+              '',
+              '| Check | Status |',
+              '| --- | --- |',
+              ...checks.map((c) => `| ${c.name} | ${badge(c.result)} |`),
+              ...(covRow ? [covRow] : []),
+              '',
+              `[View full workflow run](${runUrl})`,
+            ];
+
+            if (covDetails) {
+              lines.push(covDetails);
+            }
+
+            if (!allOk) {
+              lines.push('', '#### Failure Details (tail)');
+              for (const c of checks) {
+                if (c.result === 'success') continue;
+                for (const logFile of c.logs) {
+                  const fullPath = path.join('downloaded-logs', logFile);
+                  if (!fs.existsSync(fullPath)) continue;
+                  const content = fs.readFileSync(fullPath, 'utf8').trim();
+                  if (!content) continue;
+                  const tail = content.split('\n').slice(-60).join('\n');
+                  lines.push(
+                    '',
+                    `<details><summary><code>${logFile}</code> (${c.name})</summary>`,
+                    '',
+                    '```text',
+                    tail,
+                    '```',
+                    '',
+                    '</details>',
+                  );
+                }
+              }
+            }
+
+            const body = lines.join('\n');
+            await core.summary.addRaw(body).write();
+
+            if (context.eventName === 'pull_request') {
+              const issueNumber = context.payload.pull_request.number;
+              try {
+                const { data: comments } = await github.rest.issues.listComments({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                  per_page: 100,
+                });
+                const existing = comments.find((c) => c.body && c.body.includes(marker));
+                if (existing) {
+                  await github.rest.issues.updateComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    comment_id: existing.id,
+                    body,
+                  });
+                } else {
+                  await github.rest.issues.createComment({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    issue_number: issueNumber,
+                    body,
+                  });
+                }
+              } catch (err) {
+                core.warning(`Could not post sticky PR comment (may be a fork PR): ${err.message}`);
+              }
+            }
+
+            if (!allOk) {
+              core.setFailed('One or more quality guard checks failed.');
+            }

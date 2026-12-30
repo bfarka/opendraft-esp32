@@ -3,9 +3,9 @@
 A practical, human-readable guide to building, developing, flashing, setting up, and riding with `opendraft-esp32` — an open-source, zero-cloud indoor cycling fan controller that adjusts a standard **230V AC fan** from your **ANT+ heart rate strap**.
 
 > [!NOTE]
-> **Project Status — Living Document (Pre-Code)**
+> **Project Status — Living Document**
 >
-> Hardware design, wiring diagrams, and feature specifications (`001`–`004`) are complete. Firmware implementation comes next, so sections describing **firmware, WebUI, and everyday operation** reflect the approved target behavior and are clearly labeled *(Planned)*. Per [`AGENTS.md`](../AGENTS.md), **this guide is updated on every change/PR**.
+> Hardware design, wiring diagrams, feature specifications (`001`–`004`), **both build toolchains**, quality guards (`clang-format`, `cppcheck`, ASan/UBSan/LSan), and GitHub Actions PR reporting are initialized. Firmware implementation comes next, so sections describing **WebUI and everyday riding operation** reflect the approved target behavior and are clearly labeled *(Planned)*. Per [`AGENTS.md`](../AGENTS.md), **this guide is updated on every change/PR**.
 
 ## Contents
 
@@ -117,30 +117,69 @@ All features are designed and documented in Markdown specs before firmware code 
 | `docs/hardware/` | Detailed wiring guide, BOM, and exact SVG schematic / enclosure layout |
 | `docs/opendraft-features.md` | Comparison against the Go sister project `opendraft` |
 | `AGENTS.md` | Engineering conventions, embedded C++ guidelines & commit rules |
-| `src/`, `lib/`, `test/` *(Planned)* | `ESP32-C6` PlatformIO firmware entrypoint, pure domain modules & `native` unit tests |
+| `src/`, `lib/`, `test/` | `ESP32-C6` PlatformIO firmware entrypoint, pure domain modules & `native` Unity tests |
+| `firmware/xiao-ant-bridge/` | `XIAO nRF52840` Zephyr + clean-room `RadiANT` ANT+ receiver bridge |
+| `Makefile` | Unified entrypoint for formatting, linting, tests, builds & `make check` |
+| `.github/workflows/ci.yml` | PR Quality Guard CI with sticky failure reporting comments |
 
-### `ESP32-C6` Development (PlatformIO + Arduino/C++) *(Planned)*
+### Local Toolchain Setup (macOS)
 
-Core domain logic (ANT+ UART frame parser, `HRWindow` ring buffer + histogram, `LinearMapper`, `ControlLoop`, and TRIAC phase-angle math) is intentionally kept free of Arduino/ESP32 headers so it runs fast off-target tests on your laptop:
+Install system tools via Homebrew (keeps Conda/system Python untouched), plus the ARM-only Zephyr SDK `v1.0.1`:
 
 ```bash
-# Run off-target unit tests for pure domain logic
-pio test -e native
+brew install platformio ninja dtc cppcheck gcovr
+# clang-format is also required (brew install clang-format if missing)
 
-# Compile firmware for ESP32-C6-DevKitM-1-N4
-pio run
+# Install minimal ARM-only Zephyr SDK v1.0.1 (~150 MB)
+mkdir -p ~/.local /tmp/zsdk
+curl -sSL -o /tmp/zsdk/minimal.tar.xz \
+  https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1.0.1/zephyr-sdk-1.0.1_macos-aarch64_minimal.tar.xz
+curl -sSL -o /tmp/zsdk/arm.tar.xz \
+  https://github.com/zephyrproject-rtos/sdk-ng/releases/download/v1.0.1/toolchain_gnu_macos-aarch64_arm-zephyr-eabi.tar.xz
+tar -xf /tmp/zsdk/minimal.tar.xz -C ~/.local
+mkdir -p ~/.local/zephyr-sdk-1.0.1/gnu
+tar -xf /tmp/zsdk/arm.tar.xz -C ~/.local/zephyr-sdk-1.0.1/gnu
+~/.local/zephyr-sdk-1.0.1/setup.sh -c
+rm -rf /tmp/zsdk
+
+# Bootstrap repo-local .venv-zephyr and .zephyr west workspace (Zephyr v4.4.0 + RadiANT)
+make setup
 ```
 
-### `XIAO nRF52840` ANT+ Bridge Development *(Planned)*
+### Everyday Commands (Single Root `Makefile`)
 
-Because the `ESP32-C6` has no native ANT+ radio, the `Seeed Studio XIAO nRF52840` runs dedicated ANT+ HRM receiver firmware and streams simple newline-delimited frames over `3.3V UART` (`115200 8N1`):
+| Command | What It Runs |
+| --- | --- |
+| `make format` | Auto-format all C/C++ files with `clang-format` |
+| `make format-check` | Non-modifying formatting check (`--dry-run --Werror`) |
+| `make lint` | `format-check` + `cppcheck` static analysis across both MCUs |
+| `make test` | Host Unity unit tests (`pio test -e native`) with **ASan + UBSan** (and **LSan** on Linux CI) |
+| `make coverage` | Run host Unity tests (`native_coverage`) and generate `gcovr` line & branch coverage report for `lib/` |
+| `make build-esp32` | Build `ESP32-C6-DevKitM-1` firmware (`pioarduino 61.04.00`) → `firmware.bin` |
+| `make build-xiao` | Build `XIAO nRF52840` Zephyr + `RadiANT` firmware → `zephyr.uf2` (asserts `CONFIG_RADIANT_BACKEND_NRF=y`) |
+| `make build` | Build both MCUs |
+| `make check` | **Full quality guard:** `lint` → `test` → `coverage` → `build` |
 
-- **Stack options** (tracked in [Feature 001](features/001-ant-plus-hr-receiver.md)):
-  - *Primary:* `nRF Connect SDK` (Zephyr) + `ant-nrfconnect/sdk-ant` (single monolithic image, uses onboard 32.768 kHz crystal; evaluation key available for personal DIY use).
-  - *Open-source alternative:* Zephyr + clean-room `RadiANT`.
-  - *Legacy alternative:* `nRF5 SDK` + SoftDevice `S212`/`S340` (requires replacing the factory `S140` bootloader via bottom `SWD` pads).
-- **Keep your ANT+ Network Key out of git:** Put it in a local ignored config (such as `secrets.h` or local Kconfig/env flags) — never commit proprietary keys.
-- **Have an SWD debugger handy** (e.g., J-Link / CMSIS-DAP / nRF DK) if you experiment with bootloaders or SoftDevices, using the bottom pads (`SWDIO`, `SWDCLK`, `GND`, `3V3`) on the `XIAO nRF52840`.
+### `ESP32-C6` Development (PlatformIO + `pioarduino`)
+
+Core domain logic (ANT+ UART frame parser, `HRWindow` ring buffer + histogram, `LinearMapper`, `ControlLoop`, and TRIAC phase-angle math) lives in `lib/` free of Arduino/ESP32 headers so it runs fast off-target tests with **AddressSanitizer + UndefinedBehaviorSanitizer** locally (and **LeakSanitizer** in CI):
+
+```bash
+make test         # pio test -e native
+make build-esp32  # pio run -e esp32-c6-devkitm-1
+```
+
+### `XIAO nRF52840` ANT+ Bridge Development (Zephyr + `RadiANT`)
+
+Because the `ESP32-C6` has no native ANT+ radio, the `Seeed Studio XIAO nRF52840` lives in `firmware/xiao-ant-bridge/` using **upstream Zephyr `v4.4.0`** (minimal allowlist: `cmsis`, `cmsis_6`, `hal_nordic`) and the open-source clean-room **`winedarksea/RadiANT`** link layer (pinned by commit SHA in `west.yml` — zero proprietary SoftDevice or license key required).
+
+- **Live radio guard:** `CONFIG_RADIANT_BACKEND_REQUIRE_LIVE=y` is enabled and `make build-xiao` asserts `CONFIG_RADIANT_BACKEND_NRF=y` so builds fail loudly instead of silently compiling a null radio backend.
+- **Stack overflow guard:** `CONFIG_MPU_STACK_GUARD=y` (hardware MPU stack guard) is enabled in `prj.conf`.
+- **UF2 flashing:** `CONFIG_BUILD_OUTPUT_UF2=y` outputs `firmware/xiao-ant-bridge/build/zephyr/zephyr.uf2` — double-tap reset on the lifted `XIAO nRF52840` (over USB-C with mains unplugged!) and copy the `.uf2` file to the mounted drive.
+
+### Quality Guards & PR Failure Reporting
+
+Every pull request triggers `.github/workflows/ci.yml` (`lint`, `esp32-c6`, `xiao-nrf52840`, and `pr-report`). On every run it updates a single sticky PR comment summarizing pass/fail status, **`lib/` line & branch test coverage** (with a collapsible per-file `gcovr` table), and collapsible failure log tails whenever any check fails.
 
 ### UART Bridge Protocol Summary
 
