@@ -26,7 +26,7 @@ All features are documented as Markdown specifications in `docs/features/` **bef
 - **Embedded C++ Quality Guidelines:**
   - **Deterministic memory:** Avoid dynamic heap allocation (`String`, `std::vector` resizing, `new`) inside the 1-second control loop or BLE callbacks. Prefer fixed-size arrays, ring buffers, and static/stack allocation.
   - **Non-blocking execution:** Never use `delay()` in the main control loop; use non-blocking `millis()` timers or FreeRTOS tasks/queues with explicit synchronization.
-  - **Hardware abstraction:** Separate domain interfaces (e.g., `HeartRateSource`, `FanOutput`, `SpeedMapper`) from ESP32 hardware drivers (NimBLE/BLE, LEDC PWM, WiFi/HTTP, NVS) so core logic is testable off-target.
+  - **Hardware abstraction:** Separate domain interfaces (e.g., `HeartRateSource`, `FanOutput`, `SpeedMapper`) from ESP32-C6 hardware drivers (NimBLE/BLE, opto-isolated AC TRIAC dimmer `Z-C`/`PSM`, WiFi/HTTP, NVS) so core logic is testable off-target.
   - **Explicit error/status handling:** Handle BLE disconnects, Wi-Fi drops, and HR signal timeouts (`10s` safety shutoff) gracefully without panicking or reboot-looping.
 - **Verification before finishing:**
   - Run `pio test -e native` for domain logic unit tests.

@@ -24,11 +24,11 @@ This document summarizes all implemented features of the Go sister project [`ope
 
 ### 002 — Shelly Dimmer mDNS & HTTP Controller
 - **What `opendraft` does:** Discovers Shelly Dimmer 2 (`SHDM-1` / `SHDM-2`) and Gen2/Gen3 dimmers on the LAN via mDNS (`_http._tcp`, `_shelly._tcp`) + `/shelly` capability probe, and sets brightness (`0–100%`) via Gen1 `/light/0?turn=on&brightness=X` or Gen2 `/rpc/Light.Set`.
-- **ESP32 relevance:** **Applicable (Optional Output Backend).** ESP32 can either drive a fan directly via **LEDC PWM** (4-pin PC/server fan or MOSFET-driven DC fan) or control a **Shelly Dimmer** over local Wi-Fi HTTP.
+- **ESP32 relevance:** **Not applicable / Replaced.** `opendraft-esp32` drives a 230V AC fan directly via an opto-isolated AC TRIAC phase-cut dimmer module (`1001-0001`, `Z-C` + `PSM`) on `ESP32-C6-DevKitM-1-N4` rather than controlling a Wi-Fi Shelly Dimmer or DC PWM fan (see [`hardware/esp32-c6-ac-dimmer-wiring.md`](hardware/esp32-c6-ac-dimmer-wiring.md)).
 
 ### 009 — Shelly Leading-Edge Mode Protection
 - **What `opendraft` does:** Ensures Shelly Dimmer is configured safely for inductive fan loads (leading-edge dimming mode) and respects minimum starting brightness.
-- **ESP32 relevance:** **Applicable if using Shelly Dimmer.** Direct PWM fans instead require minimum duty-cycle clamping or fan-start kick.
+- **ESP32 relevance:** **Core (Adapted to AC TRIAC Dimmer).** The same leading-edge phase-cut and minimum starting speed / kick-start safety protections apply directly to the `ESP32-C6` opto-isolated TRIAC dimmer driving inductive 230V AC fan motors.
 
 ### 003 — Fan Control Loop & Linear HR Mapping
 - **What `opendraft` does:**

@@ -7,9 +7,9 @@ An ESP32-based sister project to [`opendraft`](https://github.com/bfarka/opendra
 > [!CAUTION]
 > **ELECTRICAL & HARDWARE SAFETY**
 >
-> - If you control **mains-powered AC fans** (e.g., via a Shelly Dimmer 2 or AC phase-cut/relay hardware), working with mains electricity (**110V–240V AC**) is **extremely dangerous and potentially lethal**. All mains wiring must only be performed by a qualified, licensed electrician.
-> - **Inductive motor warning:** Phase-cut dimmers are not compatible with every AC fan motor. Verify motor compatibility and minimum starting speed.
-> - For low-voltage **DC / 4-pin PWM fans**, ensure proper MOSFET/driver sizing, flyback protection where applicable, and common ground isolation.
+> - This reference design switches **230V AC mains electricity (50 Hz)** using an opto-isolated AC TRIAC phase-cut dimmer (`1001-0001`) and an encapsulated `Mean Well IRM-05-5` AC/DC power supply. Working with mains electricity (**110V–240V AC**) is **extremely dangerous and potentially lethal**. All mains wiring, fusing, and enclosure work must only be performed by a qualified, licensed electrician.
+> - **USB-C / mains isolation:** **NEVER** connect USB-C to the `ESP32-C6-DevKitM-1` while 230V AC mains is energized. Unplug mains and lift the socketed dev board out of its female headers before flashing.
+> - **Inductive motor warning:** Leading-edge TRIAC phase-cut dimmers are only compatible with simple inductive AC fan motors — not BLDC, inverter, or electronically controlled fans. Verify motor compatibility and minimum starting speed.
 > - **NO WARRANTY / NO LIABILITY:** This project is provided **"AS IS"** under the [MIT License](LICENSE). You use all software, schematics, and documentation at your own sole risk.
 
 ---
@@ -23,13 +23,15 @@ This repository is currently in the specification and planning phase. No firmwar
 ## Documentation & AI-First Workflow
 
 - **[AGENTS.md](AGENTS.md)** — Conventions, architecture guidelines, and workflow for AI coding agents and contributors.
+- **[Hardware & Wiring Guide](docs/hardware/esp32-c6-ac-dimmer-wiring.md)** — Reference BOM, safety guidelines, exact SVG schematic, and commissioning checklist for `ESP32-C6-DevKitM-1-N4` + `IRM-05-5` + `1ch AC TRIAC Dimmer (1001-0001)`.
 - **[opendraft Feature Reference](docs/opendraft-features.md)** — Consolidated overview of all features in the Go `opendraft` sister project and how they map to ESP32.
 - **[Feature Specifications](docs/features/README.md)** — All features are specified in `docs/features/` before implementation.
 
 ## Planned Architecture (PlatformIO + Arduino/C++)
 
+- **Target Hardware:** `ESP32-C6-DevKitM-1-N4` (`ESP32-C6-MINI-1/U`), `Mean Well IRM-05-5` (5V DC), `1001-0001` opto-isolated 1ch AC TRIAC dimmer (`Z-C` on `GPIO6`, `PSM` on `GPIO7`, `3.3V` logic), carried on a `UP 1160EP2` perfboard with off-perfboard AC load wiring.
 - **BLE Heart Rate Client:** Connects to BLE peripherals advertising GATT Heart Rate Service (`0x180D` / `0x2A37`).
-- **Fan Output Control:** Hardware-agnostic fan interface supporting ESP32 LEDC PWM (DC/4-pin fans) and/or local Wi-Fi Shelly Dimmer control.
+- **Fan Output Control:** Hardware-agnostic `FanOutput` interface driving leading-edge AC TRIAC phase-cut dimming (`Z-C` / `PSM`) with minimum starting speed protection and clean `0%` shutoff.
 - **Control Loop & HR Smoothing:** Fixed-memory 120s 1-second ring buffer + histogram (`80th` percentile), linear HR-to-speed mapping, `AUTO`/`MANUAL` override, rate-limiting, and `10s` HR-disconnect safety shutoff.
 - **Local WebUI & NVS Config:** Embedded HTTP/SSE dashboard and persistent settings in ESP32 NVS.
 
