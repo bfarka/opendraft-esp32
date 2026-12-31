@@ -1,6 +1,6 @@
-# Hardware & Wiring Guide: ESP32-C6 + XIAO nRF52840 + IRM-05-5 + AC TRIAC Dimmer
+# Hardware & Wiring Guide: ESP32-C6 + XIAO nRF52840 + IRM-05-5 + AC TRIAC Dimmer + GC9A01 TFT
 
-This guide documents the reference dual-MCU hardware assembly and wiring for `opendraft-esp32` targeting **ANT+-only heart rate monitoring** and **230V AC, 50 Hz** standard indoor fans (~30–100 W inductive loads).
+This guide documents the reference dual-MCU hardware assembly and wiring for `opendraft-esp32` targeting **ANT+-only heart rate monitoring**, **230V AC, 50 Hz** standard indoor fans (~30–100 W inductive loads), and an optional lid-mounted **1.28" round 240×240 IPS TFT status display (`GC9A01`)**.
 
 > [!CAUTION]
 > **LETHAL MAINS VOLTAGE — READ BEFORE BUILDING**
@@ -23,7 +23,7 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 
 ### Physical Enclosure & Perfboard Layout
 
-> *Top-down physical arrangement showing the off-perfboard 230V AC load path (`T2A` fuse, WAGO 221-413 blocks, `1001-0001` dimmer on nylon standoffs) separated from the `UP 1160EP2` perfboard (`IRM-05-5` with copper-free AC clearance zone + socketed `XIAO nRF52840` + socketed `ESP32-C6-DevKitM-1-N4`). Refer to the wiring schematic above and tables below for exact pin numbers.*
+> *Top-down physical arrangement showing the off-perfboard 230V AC load path (`T2A` fuse, WAGO 221-413 blocks, `1001-0001` dimmer on nylon standoffs) separated from the `UP 1160EP2` perfboard (`IRM-05-5` with copper-free AC clearance zone + socketed `XIAO nRF52840` + socketed `ESP32-C6-DevKitM-1-N4`) and the lid-mounted `1.28" GC9A01 TFT` over the DC half. Refer to the wiring schematic above and tables below for exact pin numbers.*
 
 ![Physical Enclosure & Perfboard Assembly Layout](esp32-c6-ac-dimmer-layout.svg)
 
@@ -39,6 +39,7 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 | 1 | **`ESP32-C6-DevKitM-1-N4`** (`ESP32-C6-MINI-1/U`) | Main MCU (Wi-Fi, WebUI, NVS, control loop, dimmer) | Uses onboard RGB status LED (`GPIO8`) |
 | 1 | **`Mean Well IRM-05-5`** | 85–305V AC → 5V DC / 1 A power supply | Class II encapsulated PCB module (5 W) |
 | 1 | **1ch AC Light & Motor Dimmer (`1001-0001`)** | Opto-isolated AC TRIAC phase-cut dimmer | RobotDyn-style `BTA16` + snubber, `Z-C` + `PSM`, 3.3V/5V logic |
+| 1 | **1.28" Round 240×240 IPS TFT Display (`GC9A01`, 7-pin SPI)** | Lid-mounted live status display (swapping 270° HR & Fan `%` gauges, overlays) | 7-pin header (`RST, CS, DC, SDA, SCL, GND, VCC`; no `BLK` pin), ~25–45 mA. Software rotation (`0°/90°/180°/270°`). *(Often listed as `0.28"` due to Amazon title typos.)* |
 | 1 | **`UP 1160EP2` (160 × 100 mm)** | Double-sided epoxy perfboard | Carries `IRM-05-5` + socketed `XIAO nRF52840` + socketed `ESP32-C6` |
 
 ### Recommended Safety & Mechanical Components
@@ -54,6 +55,8 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 | 1 | **Insulated flame-retardant enclosure (IP20+ or better)** | Prevents accidental touch of 230V AC parts |
 | 2 | **Cable glands / strain reliefs** | Secures incoming mains cord and outgoing fan cord |
 | 1 set | **Nylon M3 standoffs & screws** | Non-conductive mounting for perfboard and dimmer PCB |
+| 1 | **7-pin detachable Dupont / JST-PH cable harness** | Connects lid-mounted `GC9A01` TFT to `ESP32-C6` DC headers | Lets lid open cleanly & boards lift out for flashing |
+| 1 set | **Nylon M2/M2.5 standoffs & insulating backing** | Non-conductive mounting and rear insulation for the lid-mounted `GC9A01` TFT PCB |
 
 ---
 
@@ -89,6 +92,13 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 | **`+3.3V Logic`** | Orange | `ESP32-C6-DevKitM-1` **`J1-1 (3V3)`** | Dimmer **`VCC`** | **CRITICAL: 3.3V ONLY — NOT 5V!** |
 | **Zero-Cross (`Z-C`)** | Purple | Dimmer **`Z-C`** | `ESP32-C6-DevKitM-1` **`J1-10 (GPIO6)`** | Interrupt input (100 Hz pulses on 50 Hz mains) |
 | **TRIAC Trigger (`PSM`)** | Teal | `ESP32-C6-DevKitM-1` **`J1-11 (GPIO7)`** | Dimmer **`PSM`** (or `PWM`) | Gate trigger output pulse after zero-cross delay |
+| **TFT Power (`VCC`)** | Orange | `ESP32-C6-DevKitM-1` **`J1-1 (3V3)`** | `GC9A01` **`VCC`** | Recommended default (~25–45 mA). Optional `+5V` only after multimeter check (see note below) |
+| **TFT Ground (`GND`)** | Black | `ESP32-C6-DevKitM-1` **`J3-1` or `J3-12 (GND)`** | `GC9A01` **`GND`** | Common DC reference |
+| **TFT Clock (`SCL`)** | Indigo | `ESP32-C6-DevKitM-1` **`J3-9 (GPIO18)`** | `GC9A01` **`SCL`** | `SPI2` `SCK` (3.3V, write-only) |
+| **TFT Data (`SDA`)** | Indigo | `ESP32-C6-DevKitM-1` **`J3-8 (GPIO19)`** | `GC9A01` **`SDA`** | `SPI2` `MOSI` (3.3V, write-only) |
+| **TFT Data/Cmd (`DC`)** | Indigo | `ESP32-C6-DevKitM-1` **`J3-7 (GPIO20)`** | `GC9A01` **`DC`** | Command (`LOW`) / Data (`HIGH`) |
+| **TFT Chip Sel (`CS`)** | Indigo | `ESP32-C6-DevKitM-1` **`J3-6 (GPIO21)`** | `GC9A01` **`CS`** | Active-low SPI chip select |
+| **TFT Reset (`RST`)** | Indigo | `ESP32-C6-DevKitM-1` **`J3-5 (GPIO22)`** | `GC9A01` **`RST`** | Active-low hardware reset |
 | **Status LED** | *(onboard)* | `ESP32-C6-DevKitM-1` **`J1-9 (GPIO8)`** | Onboard RGB LED | Reserved for firmware status; no external wiring |
 
 > [!WARNING]
@@ -96,11 +106,13 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 >
 > - The dimmer module's zero-cross optocoupler pulls **`Z-C`** up to whatever voltage is connected to `VCC`. **ESP32-C6 GPIOs are NOT 5V-tolerant** — powering dimmer `VCC` from `5V` risks damaging `GPIO6` or the ESP32-C6 chip.
 > - **`XIAO nRF52840` GPIOs are also strictly 3.3V (NOT 5V-tolerant)**, making the direct `D6`/`D7` ↔ `GPIO2`/`GPIO3` UART bridge electrically safe with no level shifter.
+> - **7-pin `GC9A01` TFT notes:** Power `VCC` from **`3V3` (`J1-1`)** by default. Only switch `VCC` to the `IRM-05-5` **`+5V`** rail if the screen looks dim at 3.3V **and** a multimeter confirms an onboard 3.3V LDO with no logic pin rising above 3.3V. This 7-pin breakout has **no `BLK` pin**, so the backlight stays on whenever `VCC` is powered (optional future MOSFET power-switch control can use free **`J3-4 (GPIO23)`**).
 
 ### 3.3 Pin Selection Rationale (`ESP32-C6-DevKitM-1-N4` & `XIAO nRF52840`)
 
 - **`ESP32-C6 GPIO2` (`J1-3`)** and **`GPIO3` (`J1-4`)** are general-purpose, non-strapping GPIOs assigned to `UART1` for the `XIAO nRF52840` ANT+ bridge — keeping the default console `UART0` (`GPIO16`/`GPIO17`) and native USB (`GPIO12`/`GPIO13`) completely free.
 - **`ESP32-C6 GPIO6` (`J1-10`)** and **`GPIO7` (`J1-11`)** are safe, general-purpose, non-strapping GPIOs with interrupt support for the AC dimmer (`Z-C` / `PSM`).
+- **`ESP32-C6 GPIO18–GPIO22` (`J3-9`..`J3-5`)** form a contiguous block of non-strapping GPIOs mapped via the ESP32-C6 GPIO Matrix to write-only **`SPI2`** for the `1.28" GC9A01` TFT (`SCL`=`GPIO18`, `SDA`=`GPIO19`, `DC`=`GPIO20`, `CS`=`GPIO21`, `RST`=`GPIO22`). **`GPIO23` (`J3-4`)** remains free and reserved for an optional future backlight MOSFET switch.
 - Strapping pins **`GPIO4`, `GPIO5`, `GPIO8`, `GPIO9`, and `GPIO15`** are avoided for all external signals (`GPIO8` remains dedicated to the onboard RGB LED).
 - **`XIAO nRF52840 D6` (`P1.11`, `TX`)** and **`D7` (`P1.12`, `RX`)** are the board's standard hardware UART pins.
 - Bottom-side **`SWD` pads (`SWDIO`, `SWDCLK`, `GND`, `3V3`)** on the `XIAO nRF52840` remain accessible whenever the board is lifted out of its female headers (needed if flashing/recovering a custom bootloader or ANT+ stack).
@@ -119,6 +131,10 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 3. **Socket BOTH the `ESP32-C6-DevKitM-1` and `XIAO nRF52840`:**
    - Solder 2.54 mm male header strips onto the `XIAO nRF52840` (supplied without headers) and solder matching 2.54 mm female pin headers onto the perfboard for **both** boards.
    - This lets you unplug either board cleanly for USB-C flashing or `XIAO` bottom-pad SWD recovery with zero risk of attaching a programmer while mains is energized.
+4. **Lid-Mounted `1.28" GC9A01` TFT Display & Cable Routing:**
+   - Mount the circular TFT in the enclosure lid **strictly over the low-voltage DC half** (above the perfboard, **never** over the `1001-0001` dimmer, WAGO blocks, fuse, or `IRM-05-5` AC pins). Physical rotation is forgiving — `MADCTL` orientation (`0°`/`90°`/`180°`/`270°`) is configurable via WebUI (`/api/display`).
+   - Use **nylon M2/M2.5 standoffs and screws** and add insulating backing (e.g., Kapton tape or a thin plastic sheet) behind the display PCB.
+   - Connect via a **detachable 7-pin Dupont / JST-PH cable harness** routed strictly inside the DC zone (maintaining ≥ 6.4 mm, ideally ≥ 8 mm clearance from all AC conductors) so the lid opens cleanly and both socketed MCUs remain easy to lift out for safe flashing.
 
 ---
 
@@ -126,9 +142,10 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 
 Perform steps in order:
 
-- [ ] **Unpowered inspection:** Visually inspect all solder joints, confirm `UP 1160EP2` copper clearance around `IRM-05-5` AC pins (≥ 6.4 mm), check fuse (`T2A 250V`), verify cable strain reliefs and WAGO clamping.
-- [ ] **Continuity check (unpowered):** Confirm no short between `L–N`, `L–PE`, `N–PE`, `AC–DC`, or `+5V–GND`. Confirm `PE` continuity from mains plug to fan cord (Class I) and **open circuit** between `PE` and DC `GND`.
+- [ ] **Unpowered inspection:** Visually inspect all solder joints, confirm `UP 1160EP2` copper clearance around `IRM-05-5` AC pins (≥ 6.4 mm), check fuse (`T2A 250V`), verify cable strain reliefs, WAGO clamping, and TFT lid mounting (nylon hardware, rear insulation, cable clear of AC zone).
+- [ ] **Continuity check (unpowered):** Confirm no short between `L–N`, `L–PE`, `N–PE`, `AC–DC`, or `+5V–GND`. Confirm `PE` continuity from mains plug to fan cord (Class I) and **open circuit** between `PE` and DC `GND`. Confirm zero continuity between TFT mounting hardware/cable and any AC conductor.
 - [ ] **USB-only firmware bench test (mains disconnected):** Remove both `XIAO nRF52840` and `ESP32-C6-DevKitM-1` from their sockets. Flash ANT+ HRM receiver firmware to the `XIAO` (via USB-C or SWD if changing bootloader/stack) and controller firmware to the `ESP32-C6` via USB-C. Disconnect USB-C from both boards before re-inserting into the sockets.
+- [ ] **TFT display bench check (USB / isolated 3.3V only, mains off):** Verify the `GC9A01` initializes cleanly on `SPI2` (`GPIO18`–`GPIO22`) with `VCC` on `3V3`. If testing `5V` on `VCC` for higher brightness, first confirm with a multimeter that no SPI line (`SCL`, `SDA`, `DC`, `CS`, `RST`) floats above `3.3V` before connecting them to the `ESP32-C6`.
 - [ ] **ANT+ UART bridge check (USB or isolated 5V only, mains off):** Verify `HR,<bpm>,<device_id>,<beat_count>\n` and `STATUS,...\n` lines arrive cleanly on `ESP32-C6 UART1` (`GPIO2`) when wearing an ANT+ HR strap, and confirm `SET_ID,<device_id>\n` locks to the expected strap ID.
 - [ ] **Closed-enclosure DC rail verification:** Re-seat both boards, close the insulated enclosure (or follow qualified electrician live-test procedures), power 230V AC, and verify `5.0V` on both MCUs' `5V` pins and `3.3V` on `3V3` (confirming Dimmer `VCC` receives **3.3V**, not 5V).
 - [ ] **Zero-cross verification:** Confirm firmware detects steady **100 Hz** zero-cross edges on `GPIO6` (two zero-crossings per 50 Hz cycle).
@@ -140,4 +157,8 @@ Perform steps in order:
 
 - [Feature 001: ANT+ Heart Rate Receiver (XIAO nRF52840 Bridge)](../features/001-ant-plus-hr-receiver.md)
 - [Feature 002: Fan Output Control (AC TRIAC Dimmer)](../features/002-fan-output-control.md)
+- [Feature 006: Round 1.28" GC9A01 TFT Status Display](../features/006-tft-status-display.md)
+- [ADR-0001: GC9A01 Tile Renderer & Native ESP-IDF SPI2 Driver](../adr/0001-gc9a01-tile-renderer-and-native-spi2-driver.md)
+- [ADR-0002: Swapping 270° Gauge Carousel & Priority Overlays](../adr/0002-swapping-gauge-carousel-and-priority-overlays.md)
+- [ADR-0003: 7-Pin GC9A01 Wiring & DC-Zone Enclosure Isolation](../adr/0003-gc9a01-wiring-and-enclosure-safety-isolation.md)
 - [README.md](../../README.md)

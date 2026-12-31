@@ -30,7 +30,7 @@
 
   <!-- Header -->
   <text x="28" y="34" font-size="21" font-weight="700" fill="#0f172a">opendraft-esp32 — Physical Enclosure &amp; Perfboard Layout (Dual-MCU)</text>
-  <text x="28" y="54" font-size="12.2" fill="#475569">IP20+ insulated enclosure  •  UP 1160EP2 (160×100 mm): IRM-05-5 + XIAO nRF52840 (ANT+) + ESP32-C6  •  Off-perfboard AC load</text>
+  <text x="28" y="54" font-size="12.2" fill="#475569">IP20+ insulated enclosure  •  UP 1160EP2 (160×100 mm): IRM-05-5 + XIAO nRF52840 + ESP32-C6  •  1.28&quot; GC9A01 TFT (lid)  •  Off-perfboard AC load</text>
   <rect x="1062" y="18" width="190" height="28" rx="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.4"/>
   <text x="1157" y="36" text-anchor="middle" font-size="10.5" font-weight="700" fill="#334155" letter-spacing="0.4">NOT TO EXACT SCALE</text>
 
@@ -118,7 +118,7 @@
   <circle cx="540" cy="388" r="2.2" fill="#64748b"/>
   <circle cx="1196" cy="388" r="6" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
   <circle cx="1196" cy="388" r="2.2" fill="#64748b"/>
-  <text x="1208" y="420" text-anchor="end" font-size="9.8" font-weight="700" fill="#166534">UP 1160EP2 (160×100 mm)</text>
+  <text x="1208" y="124" text-anchor="end" font-size="9.8" font-weight="700" fill="#166534">UP 1160EP2 (160×100 mm)</text>
 
   <!-- ==================== MEAN WELL IRM-05-5 (STRADDLES ISOLATION GAP) ==================== -->
   <g filter="url(#cardShadow)">
@@ -206,15 +206,49 @@
   <text x="915" y="156" text-anchor="end" font-size="7.8" font-weight="700" fill="#fecaca">5V</text>
   <text x="955" y="156" text-anchor="end" font-size="7.8" font-weight="700" fill="#e2e8f0">GND</text>
 
-  <!-- Warning Callouts under ESP32-C6 -->
-  <rect x="818" y="454" width="390" height="62" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.8"/>
-  <text x="836" y="476" font-size="11" font-weight="700" fill="#b91c1c">⚠  SAFE FLASHING RULE (DUAL-MCU)</text>
-  <text x="836" y="493" font-size="9.8" fill="#7f1d1d">NEVER attach USB-C or SWD while 230V AC mains is live.</text>
-  <text x="836" y="507" font-size="9.8" fill="#7f1d1d">Unplug mains &amp; lift XIAO / ESP32-C6 out of their headers.</text>
-  <rect x="818" y="528" width="390" height="58" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.8"/>
-  <text x="836" y="550" font-size="11" font-weight="700" fill="#c2410c">⚠  3.3V LOGIC ONLY (BOTH MCUs)</text>
-  <text x="836" y="567" font-size="9.8" fill="#7c2d12">Dimmer VCC must connect to 3V3 (NOT 5V). Both MCUs</text>
-  <text x="836" y="580" font-size="9.8" fill="#7c2d12">use 3.3V non-5V-tolerant GPIOs (direct UART safe).</text>
+  <!-- Warning Callouts under ESP32-C6 (compacted for lid-mounted TFT) -->
+  <rect x="798" y="452" width="250" height="76" rx="8" fill="#fef2f2" stroke="#dc2626" stroke-width="1.8"/>
+  <text x="812" y="472" font-size="9.8" font-weight="700" fill="#b91c1c">⚠  SAFE FLASHING (DUAL-MCU)</text>
+  <text x="812" y="489" font-size="8.7" fill="#7f1d1d">NEVER attach USB-C or SWD while</text>
+  <text x="812" y="502" font-size="8.7" fill="#7f1d1d">230V AC mains is live. Unplug mains</text>
+  <text x="812" y="515" font-size="8.7" fill="#7f1d1d">&amp; lift BOTH MCUs out of headers.</text>
+
+  <rect x="798" y="540" width="250" height="76" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.8"/>
+  <text x="812" y="560" font-size="9.8" font-weight="700" fill="#c2410c">⚠  3.3V LOGIC ONLY (ALL)</text>
+  <text x="812" y="577" font-size="8.7" fill="#7c2d12">Dimmer VCC → 3V3 (NOT 5V). Both</text>
+  <text x="812" y="590" font-size="8.7" fill="#7c2d12">MCUs use 3.3V GPIOs (direct UART</text>
+  <text x="812" y="603" font-size="8.7" fill="#7c2d12">safe). TFT VCC → 3V3 default.</text>
+
+  <!-- Lid-Mounted 1.28" GC9A01 TFT Overlay (strictly over DC half) -->
+  <line x1="1139" y1="368" x2="1139" y2="446" stroke="#4f46e5" stroke-width="4" stroke-dasharray="4,2"/>
+  <rect x="1084" y="424" width="110" height="16" rx="4" fill="#e0e7ff" stroke="#4f46e5" stroke-width="1.1"/>
+  <text x="1139" y="435" text-anchor="middle" font-size="7.4" font-weight="700" fill="#3730a3">7-pin detachable (J3)</text>
+
+  <g filter="url(#cardShadow)">
+    <rect x="1062" y="452" width="154" height="164" rx="10" fill="#eef2ff" fill-opacity="0.96" stroke="#4f46e5" stroke-width="1.8" stroke-dasharray="6,3"/>
+    <!-- 4 tiny nylon M2 standoffs -->
+    <circle cx="1073" cy="463" r="3.2" fill="#f8fafc" stroke="#64748b" stroke-width="1"/>
+    <circle cx="1205" cy="463" r="3.2" fill="#f8fafc" stroke="#64748b" stroke-width="1"/>
+    <circle cx="1073" cy="605" r="3.2" fill="#f8fafc" stroke="#64748b" stroke-width="1"/>
+    <circle cx="1205" cy="605" r="3.2" fill="#f8fafc" stroke="#64748b" stroke-width="1"/>
+    <text x="1139" y="469" text-anchor="middle" font-size="9.2" font-weight="700" fill="#312e81">1.28&quot; GC9A01 TFT</text>
+    <text x="1139" y="481" text-anchor="middle" font-size="7.4" font-weight="600" fill="#4338ca">Lid-Mounted (DC Half)</text>
+    <!-- Round screen graphic: 270° Open-Bottom Sport Arc Gauge (View 1: HR) -->
+    <circle cx="1139" cy="532" r="40" fill="#0f172a" stroke="#475569" stroke-width="2"/>
+    <path d="M 1115.7 555.3 A 33 33 0 1 1 1162.3 555.3" fill="none" stroke="#1e293b" stroke-width="5" stroke-linecap="round"/>
+    <path d="M 1115.7 555.3 A 33 33 0 0 1 1115.7 508.7" fill="none" stroke="#22d3ee" stroke-width="5" stroke-linecap="round"/>
+    <path d="M 1115.7 508.7 A 33 33 0 0 1 1151.6 501.5" fill="none" stroke="#22c55e" stroke-width="5"/>
+    <path d="M 1151.6 501.5 A 33 33 0 0 1 1159.8 506.4" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="1147.5" cy="500.1" r="2.7" fill="#ffffff" stroke="#0f172a" stroke-width="0.9"/>
+    <path d="M 1139 517.5 C 1139 517.5 1134.8 514.6 1134.8 512 C 1134.8 510.6 1136 509.7 1137.1 509.7 C 1138 509.7 1138.7 510.3 1139 510.9 C 1139.3 510.3 1140 509.7 1140.9 509.7 C 1142 509.7 1143.2 510.6 1143.2 512 C 1143.2 514.6 1139 517.5 1139 517.5 Z" fill="#f43f5e"/>
+    <text x="1139" y="535" text-anchor="middle" font-size="16" font-weight="700" fill="#f8fafc">148</text>
+    <text x="1139" y="544" text-anchor="middle" font-size="5.8" font-weight="700" fill="#f472b6">BPM</text>
+    <rect x="1117" y="550" width="44" height="12" rx="6" fill="#1e293b" stroke="#22d3ee" stroke-width="0.9"/>
+    <text x="1139" y="558.5" text-anchor="middle" font-size="5.6" font-weight="700" fill="#67e8f9">FAN 72%</text>
+    <text x="1139" y="588" text-anchor="middle" font-size="7.1" font-weight="600" fill="#3730a3">HR ↔ % (4s) • Nylon M2/M2.5</text>
+    <text x="1139" y="601" text-anchor="middle" font-size="6.9" fill="#4338ca">No BLK • 3.3V SPI2 • insul.</text>
+  </g>
+  <text x="1139" y="384" text-anchor="middle" font-size="7" font-weight="700" fill="#c7d2fe">IO18–22</text>
 
   <!-- ==================== 1CH AC TRIAC DIMMER PCB (OFF-PERFBOARD) ==================== -->
   <g filter="url(#cardShadow)">
@@ -339,5 +373,7 @@
   <text x="782" y="710" font-size="9.5" fill="#1e293b">UART RX (D6→IO2)</text>
   <line x1="894" y1="706" x2="918" y2="706" stroke="#0284c7" stroke-width="2.8"/>
   <text x="924" y="710" font-size="9.5" fill="#1e293b">UART TX (IO3→D7)</text>
+  <line x1="1038" y1="706" x2="1062" y2="706" stroke="#4f46e5" stroke-width="2.8"/>
+  <text x="1068" y="710" font-size="9.5" fill="#1e293b">TFT SPI2 (IO18–22)</text>
   <text x="44" y="732" font-size="9.5" fill="#475569">Physical arrangement guide only — see esp32-c6-ac-dimmer-wiring.svg and docs/hardware/esp32-c6-ac-dimmer-wiring.md for exact pin numbers.</text>
 </svg>
