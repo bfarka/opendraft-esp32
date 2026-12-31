@@ -34,7 +34,8 @@ ESP32-C6-DevKitM-1-N4        (120s 80th-percentile smoothing, curve, Wi-Fi WebUI
    │  3.3V Logic (Z-C on GPIO6, PSM on GPIO7)
    ▼
 1ch AC TRIAC Dimmer (1001-0001)   (opto-isolated leading-edge phase-cut)
-   │  230V AC 50 Hz (switched Live + Neutral; PE straight-through)
+   │  230V AC 50 Hz (switched Live + Neutral via WAGO LOAD L/N; PE straight-through)
+   ├── Parallel RC Snubber (0.1 µF X2 + 100 Ω, ≥ 250V AC, encapsulated)
    ▼
 Standard Inductive 230V AC Fan (~30–100 W)
 ```
@@ -65,8 +66,8 @@ For exact pin tables, complete BOM quantities, and the full multimeter commissio
 
 | Category | Parts |
 | --- | --- |
-| **Core Boards & Modules** | `Seeed Studio XIAO nRF52840` (no headers), `ESP32-C6-DevKitM-1-N4`, `Mean Well IRM-05-5` (85–305V AC → 5V DC / 1 A), `1ch AC TRIAC Dimmer (1001-0001)` (`Z-C` + `PSM`), `1.28" Round GC9A01 IPS TFT` (240×240, 7-pin SPI, no `BLK`), `UP 1160EP2` double-sided perfboard (160×100 mm) |
-| **Safety & Enclosure** | Inline `T2A 250V` slow-blow 5×20 mm fuse + enclosed holder, 3× `WAGO 221-413` lever connectors (+ ferrules for stranded wire), optional `S10K275`/`S10K300` MOV surge clamp, insulated flame-retardant IP20+ enclosure, 2× cable glands, nylon M3 standoffs, nylon M2/M2.5 standoffs + insulating backing for TFT |
+| **Core Boards & Modules** | `Seeed Studio XIAO nRF52840` (no headers), `ESP32-C6-DevKitM-1-N4`, `Mean Well IRM-05-5` (85–305V AC → 5V DC / 1 A), `1ch AC TRIAC Dimmer (1001-0001)` (`Z-C` + `PSM`), External 2-wire RC Snubber (`0.1 µF X2 + 100 Ω`, `≥ 250V AC`), `1.28" Round GC9A01 IPS TFT` (240×240, 7-pin SPI, no `BLK`), `UP 1160EP2` double-sided perfboard (160×100 mm) |
+| **Safety & Enclosure** | Inline `T2A 250V` slow-blow 5×20 mm fuse + enclosed holder, 5× `WAGO 221-413` lever connectors (`3×` mains + `2×` load, + ferrules for stranded wire), optional `S10K275`/`S10K300` MOV surge clamp, insulated flame-retardant IP20+ enclosure, 2× cable glands, nylon M3 standoffs, nylon M2/M2.5 standoffs + insulating backing for TFT |
 | **Socketing & Extras** | 2.54 mm female pin headers for `ESP32-C6` (`J1`/`J3`), 2.54 mm `1×7` male **and** female headers (2 pairs) for `XIAO nRF52840`, 7-pin detachable Dupont/JST-PH cable for TFT, optional `100 µF` + `100 nF` decoupling caps on the 5V DC rail |
 
 ### Wiring Schematic & Physical Layout
@@ -105,7 +106,7 @@ For exact pin tables, complete BOM quantities, and the full multimeter commissio
    - Mount the `1.28" GC9A01` TFT in the enclosure lid **strictly over the low-voltage DC half** using **nylon M2/M2.5 standoffs** and insulating backing behind the PCB. Route its detachable 7-pin cable strictly inside the DC zone (≥ 6.4–8 mm away from all AC parts).
    - Bring the mains cord through a cable gland: **Brown (`L`)** → inline **`T2A 250V` fuse** → `WAGO L`; **Blue (`N`)** → `WAGO N`; **Green/Yellow (`PE`)** → `WAGO PE`. (Optional: place a `S10K275`/`S10K300` MOV across `WAGO L`–`N` after the fuse.)
    - Feed `IRM-05-5` (`AC/L`, `AC/N`) and Dimmer `AC-IN` (`L`, `N`) from the `WAGO` blocks.
-   - Connect the outgoing fan cable through the second cable gland: Fan `L` ← Dimmer `LOAD (L)`, Fan `N` ← Dimmer `LOAD (N)`. For **Class I (Schuko)** fans, pass `PE` straight from `WAGO PE` to Fan `PE`; for **Class II (Europlug)** fans, omit `PE`.
+   - Route Dimmer `LOAD (L)` → **`WAGO LOAD L`** and Dimmer `LOAD (N)` → **`WAGO LOAD N`** (two dedicated load `WAGO 221-413` blocks on the off-perfboard AC side). Connect the outgoing fan cable through the second cable gland (`Fan L` ← `WAGO LOAD L`, `Fan N` ← `WAGO LOAD N`) and wire the **encapsulated 2-wire RC snubber in parallel** across `WAGO LOAD L`–`WAGO LOAD N` (non-polarized; keep secured away from DC parts). For **Class I (Schuko)** fans, pass `PE` straight from `WAGO PE` to Fan `PE`; for **Class II (Europlug)** fans, omit `PE`.
 4. **Inspect & test before powering:**
    - Run the unpowered visual and multimeter continuity checks in [Section 5 of the Hardware & Wiring Guide](hardware/esp32-c6-ac-dimmer-wiring.md#5-commissioning--safe-bench-test-checklist) (no shorts between `L/N/PE`, zero AC–DC continuity, `PE` isolated from DC `GND`).
 
@@ -366,7 +367,7 @@ The optional lid-mounted **`1.28" round 240×240 IPS TFT` (`GC9A01`)** shows an 
 | --- | --- | --- |
 | Stuck on `SEARCHING`, no BPM | Strap not active, wrong network key, or UART wiring swapped | Moisten strap electrodes; confirm ANT+ Network Key in local `XIAO` build config; verify **crossover** wiring (`XIAO D6 TX → ESP32-C6 GPIO2`, `ESP32-C6 GPIO3 → XIAO D7 RX`) and shared `GND`. |
 | Fan hums or won't start at low `%` | Below motor stall threshold or incompatible motor | Raise minimum starting speed (e.g., `20–30%`); verify fan uses a simple inductive AC motor (not BLDC/EC/inverter). |
-| Fan creeps or won't turn off at `0%` | `Z-C` missing, wrong dimmer `VCC`, or snubber leakage | Confirm Dimmer `VCC` is **`3.3V`** (not `5V`), `Z-C` is on `GPIO6` with steady 100 Hz pulses (50 Hz mains), and `0%` suppresses all `PSM` pulses. Check with a test lamp/fan motor for snubber bleed current. |
+| Fan creeps or won't turn off at `0%` | `Z-C` missing, wrong dimmer `VCC`, or internal snubber leakage | Confirm Dimmer `VCC` is **`3.3V`** (not `5V`), `Z-C` is on `GPIO6` with steady 100 Hz pulses (50 Hz mains), and `0%` suppresses all `PSM` pulses. Off-state bleed comes from a dimmer's *internal* TRIAC snubber (the external load-parallel RC snubber sits downstream of the TRIAC and does not cause off-state creep). |
 | `ESP32-C6` won't boot or enter flash mode | External circuit pulling a strapping pin | Confirm nothing is wired to `GPIO4`, `GPIO5`, `GPIO8` (onboard RGB only), `GPIO9`, or `GPIO15`. Unplug mains and lift board from socket before flashing. |
 | Can't open `http://opendraft.local` | mDNS blocked or Wi-Fi not joined | Check your router for the ESP32-C6's IP, or join its fallback provisioning Wi-Fi AP to re-enter credentials. |
 | `XIAO nRF52840` unresponsive after custom stack flash | SoftDevice / bootloader memory mismatch | Unplug mains, lift `XIAO` from socket, erase and recover via bottom **SWD pads** (`SWDIO`, `SWDCLK`, `GND`, `3V3`). |

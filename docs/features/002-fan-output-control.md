@@ -2,7 +2,7 @@
 
 - **Status:** Draft
 - **Created:** 2026-12-30
-- **Updated:** 2026-12-30
+- **Updated:** 2026-12-31
 
 ## Problem
 
@@ -29,7 +29,7 @@ As an indoor cyclist, I want the `ESP32-C6` to control my 230V AC fan smoothly a
 - `FanOutput` abstract interface in the hardware-agnostic domain/control layer.
 - Pure C++ phase-angle mapping helper (percent → firing delay in microseconds, half-cycle clamping, minimum starting speed, kick-start) free of Arduino/ESP32 SDK headers for `pio test -e native`.
 - `TriacFanOutput` ESP32-C6 adapter wiring `Z-C` (`GPIO6`) interrupt and hardware timer callback to fire `PSM` (`GPIO7`).
-- Physical wiring, safety components (`T2A 250V` fuse, WAGO 221-413, optional MOV), perfboard clearances (`UP 1160EP2`), and commissioning checklist are documented in [`docs/hardware/esp32-c6-ac-dimmer-wiring.md`](../hardware/esp32-c6-ac-dimmer-wiring.md).
+- Physical wiring, safety components (`T2A 250V` fuse, `5× WAGO 221-413`, optional MOV, encapsulated external load-parallel RC snubber `0.1 µF X2 + 100 Ω`), perfboard clearances (`UP 1160EP2`), and commissioning checklist are documented in [`docs/hardware/esp32-c6-ac-dimmer-wiring.md`](../hardware/esp32-c6-ac-dimmer-wiring.md).
 
 ## Out of Scope
 
@@ -40,5 +40,5 @@ As an indoor cyclist, I want the `ESP32-C6` to control my 230V AC fan smoothly a
 
 ## Resolved Decisions
 
-- **Primary fan hardware:** 230V AC, 50 Hz inductive fan (~30–100 W) driven via the opto-isolated `1001-0001` 1ch AC TRIAC dimmer (`Z-C` + `PSM`).
+- **Primary fan hardware:** 230V AC, 50 Hz inductive fan (~30–100 W) driven via the opto-isolated `1001-0001` 1ch AC TRIAC dimmer (`Z-C` + `PSM`) with an external encapsulated 2-wire RC snubber wired in parallel across the fan (`WAGO LOAD L`/`LOAD N`).
 - **MCU & pinout:** `ESP32-C6-DevKitM-1-N4` (`ESP32-C6-MINI-1/U`), `Z-C` on `GPIO6` (`J1-10`), `PSM` on `GPIO7` (`J1-11`), onboard RGB status LED on `GPIO8` (`J1-9`), logic power from `3V3` (`J1-1`).
