@@ -23,7 +23,7 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 
 ### Physical Enclosure & Perfboard Layout
 
-> *Top-down physical arrangement showing the off-perfboard 230V AC load path (`T2A` fuse, WAGO 221-413 blocks, `1001-0001` dimmer on nylon standoffs) separated from the `UP 1160EP2` perfboard (`IRM-05-5` with copper-free AC clearance zone + socketed `XIAO nRF52840` + socketed `ESP32-C6-DevKitM-1-N4`) and the lid-mounted `1.28" GC9A01 TFT` over the DC half. Refer to the wiring schematic above and tables below for exact pin numbers.*
+> *Top-down physical arrangement showing the off-perfboard 230V AC load path (`T2A` fuse, 5× `WAGO 221-413` blocks, `1001-0001` dimmer on nylon standoffs, encapsulated external RC snubber parallel to the fan) separated from the `UP 1160EP2` perfboard (`IRM-05-5` with copper-free AC clearance zone + socketed `XIAO nRF52840` + socketed `ESP32-C6-DevKitM-1-N4`) and the lid-mounted `1.28" GC9A01 TFT` over the DC half. Refer to the wiring schematic above and tables below for exact pin numbers.*
 
 ![Physical Enclosure & Perfboard Assembly Layout](esp32-c6-ac-dimmer-layout.svg)
 
@@ -38,7 +38,8 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 | 1 | **`Seeed Studio XIAO nRF52840`** (`BT5.0, ohne Header`) | Dedicated ANT+ HRM receiver coprocessor | Native 2.4 GHz ANT+ radio + onboard 32.768 kHz crystal; 3.3V UART bridge to `ESP32-C6` |
 | 1 | **`ESP32-C6-DevKitM-1-N4`** (`ESP32-C6-MINI-1/U`) | Main MCU (Wi-Fi, WebUI, NVS, control loop, dimmer) | Uses onboard RGB status LED (`GPIO8`) |
 | 1 | **`Mean Well IRM-05-5`** | 85–305V AC → 5V DC / 1 A power supply | Class II encapsulated PCB module (5 W) |
-| 1 | **1ch AC Light & Motor Dimmer (`1001-0001`)** | Opto-isolated AC TRIAC phase-cut dimmer | RobotDyn-style `BTA16` + snubber, `Z-C` + `PSM`, 3.3V/5V logic |
+| 1 | **1ch AC Light & Motor Dimmer (`1001-0001`)** | Opto-isolated AC TRIAC phase-cut dimmer | RobotDyn-style `BTA16` + internal snubber, `Z-C` + `PSM`, 3.3V/5V logic |
+| 1 | **External RC Snubber (2-wire, encapsulated)** | Damps inductive fan switching transients, `dV/dt` ringing & EMI | Wired parallel across fan (`LOAD L–N`); e.g., Shelly RC Snubber or potted `0.1 µF X2 + 100 Ω` (`≥ 250V AC`, non-polarized flying leads) |
 | 1 | **1.28" Round 240×240 IPS TFT Display (`GC9A01`, 7-pin SPI)** | Lid-mounted live status display (swapping 270° HR & Fan `%` gauges, overlays) | 7-pin header (`RST, CS, DC, SDA, SCL, GND, VCC`; no `BLK` pin), ~25–45 mA. Software rotation (`0°/90°/180°/270°`). *(Often listed as `0.28"` due to Amazon title typos.)* |
 | 1 | **`UP 1160EP2` (160 × 100 mm)** | Double-sided epoxy perfboard | Carries `IRM-05-5` + socketed `XIAO nRF52840` + socketed `ESP32-C6` |
 
@@ -48,7 +49,7 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 | --- | --- | --- |
 | 1 | **Inline Fuse `T2A 250V` (5×20 mm slow-blow) + enclosed holder** | Primary overcurrent protection on Mains `L` before splitting |
 | 1 | **MOV varistor (optional), e.g. `S10K275` / `S10K300`** | Surge/transient clamping across `L–N` downstream of the fuse |
-| 3 | **WAGO 221-413 lever connectors** (+ bootlace ferrules for stranded wires) | Off-perfboard 230V AC distribution (`L`, `N`, `PE`) |
+| 5 | **WAGO 221-413 lever connectors** (+ bootlace ferrules for stranded wires) | Off-perfboard 230V AC distribution: `3×` Mains (`L`, `N`, `PE`) + `2×` Load (`LOAD L`, `LOAD N` joining Dimmer, Fan & RC Snubber) |
 | 2 | **2.54 mm female pin headers** (matching `ESP32-C6` `J1` / `J3`) | Sockets `ESP32-C6-DevKitM-1` for safe removal before USB-C flashing |
 | 2 | **2.54 mm male header strips (`1×7` ×2) + female headers (`1×7` ×2)** | Soldered onto `XIAO nRF52840` ("ohne Header") so it is socketed for USB-C flashing / bottom-pad SWD recovery |
 | 1 set | **`100 µF` electrolytic + `100 nF` ceramic capacitors (optional)** | Local decoupling across 5V–GND rail near `ESP32-C6` |
@@ -74,8 +75,11 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 | **PSU Neutral (`N`)** | Blue | **WAGO `N`** | `IRM-05-5` Pin 2 (`AC/N`) | Keep ≥ 6.4 mm clearance from `L` and DC |
 | **Dimmer Input (`L`)** | Brown | **WAGO `L`** | Dimmer `AC-IN (L)` | Keep off-perfboard |
 | **Dimmer Input (`N`)** | Blue | **WAGO `N`** | Dimmer `AC-IN (N)` | Dimmer PCB internally bridges `N` to `LOAD (N)` for zero-cross detection |
-| **Switched Load (`L`)** | Brown | Dimmer `LOAD (L)` | Fan cable `L` | Phase-cut leading-edge output |
-| **Load Neutral (`N`)** | Blue | Dimmer `LOAD (N)` | Fan cable `N` | Continuous neutral pass-through |
+| **Switched Load (`L`)** | Brown | Dimmer `LOAD (L)` | **`WAGO LOAD L`** | Phase-cut leading-edge output |
+| **Load Neutral (`N`)** | Blue | Dimmer `LOAD (N)` | **`WAGO LOAD N`** | Continuous neutral pass-through |
+| **Fan Live (`L`)** | Brown | **`WAGO LOAD L`** | Fan cable `L` | Switched phase-cut live to fan motor |
+| **Fan Neutral (`N`)** | Blue | **`WAGO LOAD N`** | Fan cable `N` | Load neutral to fan motor |
+| **RC Snubber (parallel)** | Insulated leads (non-polarized) | **`WAGO LOAD L`** | **`WAGO LOAD N`** | Encapsulated `0.1 µF X2 + 100 Ω` (`≥ 250V AC`) parallel to fan; damps inductive spikes & ringing (downstream of TRIAC — no off-state bleed through fan) |
 | **Fan Earth (`PE`)** | Green/Yellow | **WAGO `PE`** | Fan cable `PE` | **Class I (Schuko):** connect straight-through. **Class II (Europlug):** omit `PE`. **Never tie to DC `GND`.** |
 
 ### 3.2 Low-Voltage DC Power & Logic Side (Galvanically Isolated)
@@ -123,7 +127,8 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 
 1. **Keep high-current fan AC completely off the perfboard:**
    - Mount the `1001-0001` dimmer module separately on **nylon M3 standoffs** inside the enclosure.
-   - Route 230V AC fan load wiring directly through **WAGO 221-413** connectors and the dimmer's screw terminals using appropriately rated insulated wire with ferrules where stranded.
+   - Route 230V AC mains and fan load wiring directly through **5× `WAGO 221-413`** connectors (`3×` mains `L`/`N`/`PE` + `2×` load `LOAD L`/`LOAD N`) and the dimmer's screw terminals using appropriately rated insulated wire with ferrules where stranded.
+   - Keep the **encapsulated external RC snubber** strictly off-perfboard on the 230V AC side inside the insulated enclosure, secured against movement and maintaining ≥ 6.4 mm (ideally ≥ 8 mm) clearance from the DC perfboard and lid-mounted TFT.
 2. **Isolate the `IRM-05-5` AC pins on the perfboard:**
    - Mount the `IRM-05-5` at one short edge of the `UP 1160EP2` perfboard so its `AC/L` and `AC/N` pins face outward toward the WAGO connectors and its DC `+V`/`-V` pins face inward toward the `ESP32-C6`.
    - Because `UP 1160EP2` is a **double-sided** plated-pad perfboard, **mechanically remove (drill out or scrape off) all unused copper pads** around and between `AC/L`, `AC/N`, and the low-voltage DC side to maintain at least **6.4 mm (ideally ≥ 8 mm)** creepage and clearance.
@@ -142,14 +147,14 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 
 Perform steps in order:
 
-- [ ] **Unpowered inspection:** Visually inspect all solder joints, confirm `UP 1160EP2` copper clearance around `IRM-05-5` AC pins (≥ 6.4 mm), check fuse (`T2A 250V`), verify cable strain reliefs, WAGO clamping, and TFT lid mounting (nylon hardware, rear insulation, cable clear of AC zone).
-- [ ] **Continuity check (unpowered):** Confirm no short between `L–N`, `L–PE`, `N–PE`, `AC–DC`, or `+5V–GND`. Confirm `PE` continuity from mains plug to fan cord (Class I) and **open circuit** between `PE` and DC `GND`. Confirm zero continuity between TFT mounting hardware/cable and any AC conductor.
+- [ ] **Unpowered inspection:** Visually inspect all solder joints, confirm `UP 1160EP2` copper clearance around `IRM-05-5` AC pins (≥ 6.4 mm), check fuse (`T2A 250V`), verify external RC snubber rating (`X2`, `≥ 250–275V AC`), intact lead insulation, off-perfboard AC mounting, cable strain reliefs, all `5×` WAGO 221-413 lever clamps, and TFT lid mounting (nylon hardware, rear insulation, cable clear of AC zone).
+- [ ] **Continuity check (unpowered):** Confirm no short between `L–N`, `L–PE`, `N–PE`, `AC–DC`, or `+5V–GND`. Across `LOAD L–N` with the parallel RC snubber connected, confirm DC continuity/resistance reads **open-circuit** (series X2 capacitor blocks DC; a dead short indicates a wiring fault or shorted snubber). Confirm `PE` continuity from mains plug to fan cord (Class I) and **open circuit** between `PE` and DC `GND`. Confirm zero continuity between TFT mounting hardware/cable and any AC conductor.
 - [ ] **USB-only firmware bench test (mains disconnected):** Remove both `XIAO nRF52840` and `ESP32-C6-DevKitM-1` from their sockets. Flash ANT+ HRM receiver firmware to the `XIAO` (via USB-C or SWD if changing bootloader/stack) and controller firmware to the `ESP32-C6` via USB-C. Disconnect USB-C from both boards before re-inserting into the sockets.
 - [ ] **TFT display bench check (USB / isolated 3.3V only, mains off):** Verify the `GC9A01` initializes cleanly on `SPI2` (`GPIO18`–`GPIO22`) with `VCC` on `3V3`. If testing `5V` on `VCC` for higher brightness, first confirm with a multimeter that no SPI line (`SCL`, `SDA`, `DC`, `CS`, `RST`) floats above `3.3V` before connecting them to the `ESP32-C6`.
 - [ ] **ANT+ UART bridge check (USB or isolated 5V only, mains off):** Verify `HR,<bpm>,<device_id>,<beat_count>\n` and `STATUS,...\n` lines arrive cleanly on `ESP32-C6 UART1` (`GPIO2`) when wearing an ANT+ HR strap, and confirm `SET_ID,<device_id>\n` locks to the expected strap ID.
 - [ ] **Closed-enclosure DC rail verification:** Re-seat both boards, close the insulated enclosure (or follow qualified electrician live-test procedures), power 230V AC, and verify `5.0V` on both MCUs' `5V` pins and `3.3V` on `3V3` (confirming Dimmer `VCC` receives **3.3V**, not 5V).
 - [ ] **Zero-cross verification:** Confirm firmware detects steady **100 Hz** zero-cross edges on `GPIO6` (two zero-crossings per 50 Hz cycle).
-- [ ] **Fan start-speed & thermal soak:** Test `0%` (fan completely stopped, zero hum/creep), locate minimum reliable starting speed for your specific fan motor (to avoid stalling/overheating), and check `BTA16` heatsink and RC snubber temperatures after 15–30 minutes at low and mid fan speeds.
+- [ ] **Fan start-speed & thermal soak:** Test `0%` (fan completely stopped, zero hum/creep), locate minimum reliable starting speed for your specific fan motor (to avoid stalling/overheating), and check **`BTA16` heatsink and external RC snubber temperatures** after 15–30 minutes at low and mid fan speeds (around ~90° leading-edge phase-cut causes peak snubber dissipation).
 
 ---
 

@@ -29,14 +29,14 @@ make check   # lint + host unit tests + coverage + build both MCUs
 
 - **[User Guide](docs/USER_GUIDE.md)** — Human-readable end-to-end guide covering initial wiring, development, flashing, setup, usage, and troubleshooting *(maintained on every change)*.
 - **[AGENTS.md](AGENTS.md)** — Conventions, architecture guidelines, and workflow for AI coding agents and contributors.
-- **[Hardware & Wiring Guide](docs/hardware/esp32-c6-ac-dimmer-wiring.md)** — Reference BOM, safety guidelines, exact SVG schematic, physical layout, and commissioning checklist for `ESP32-C6-DevKitM-1-N4` + `XIAO nRF52840` + `IRM-05-5` + `1ch AC TRIAC Dimmer (1001-0001)` + `1.28" GC9A01 TFT`.
+- **[Hardware & Wiring Guide](docs/hardware/esp32-c6-ac-dimmer-wiring.md)** — Reference BOM, safety guidelines, exact SVG schematic, physical layout, and commissioning checklist for `ESP32-C6-DevKitM-1-N4` + `XIAO nRF52840` + `IRM-05-5` + `1ch AC TRIAC Dimmer (1001-0001)` + `RC Snubber` + `1.28" GC9A01 TFT`.
 - **[opendraft Feature Reference](docs/opendraft-features.md)** — Consolidated overview of all features in the Go `opendraft` sister project and how they map to ESP32.
 - **[Feature Specifications](docs/features/README.md)** — All features are specified in `docs/features/` before implementation.
 - **[Architecture Decision Records](docs/adr/README.md)** — Accepted technical & hardware ADRs (`0001`–`0003`).
 
 ## Planned Architecture (Dual-MCU: XIAO nRF52840 + ESP32-C6)
 
-- **Target Hardware:** `Seeed Studio XIAO nRF52840` (dedicated ANT+ HR receiver), `ESP32-C6-DevKitM-1-N4` (`ESP32-C6-MINI-1/U`), `Mean Well IRM-05-5` (5V DC), `1001-0001` opto-isolated 1ch AC TRIAC dimmer (`Z-C` on `GPIO6`, `PSM` on `GPIO7`, `3.3V` logic), carried on a `UP 1160EP2` perfboard with off-perfboard AC load wiring.
+- **Target Hardware:** `Seeed Studio XIAO nRF52840` (dedicated ANT+ HR receiver), `ESP32-C6-DevKitM-1-N4` (`ESP32-C6-MINI-1/U`), `Mean Well IRM-05-5` (5V DC), `1001-0001` opto-isolated 1ch AC TRIAC dimmer (`Z-C` on `GPIO6`, `PSM` on `GPIO7`, `3.3V` logic) + external load-parallel RC snubber, carried on a `UP 1160EP2` perfboard with off-perfboard AC load wiring.
 - **ANT+ Heart Rate Receiver (No BLE at launch):** `XIAO nRF52840` receives ANT+ HRM broadcasts (Device Type `120` / `0x78`, Ch `57`, wildcard `ID=0` or locked Device ID) and streams BPM + status over 3.3V UART (`D6`/`D7` ↔ `ESP32-C6 GPIO2`/`GPIO3`, `115200 8N1`).
 - **Fan Output Control:** Hardware-agnostic `FanOutput` interface driving leading-edge AC TRIAC phase-cut dimming (`Z-C` / `PSM`) with minimum starting speed protection and clean `0%` shutoff.
 - **Control Loop & HR Smoothing:** Fixed-memory 120s 1-second ring buffer + histogram (`80th` percentile), linear HR-to-speed mapping, `AUTO`/`MANUAL` override, rate-limiting, and `10s` HR-disconnect safety shutoff.
