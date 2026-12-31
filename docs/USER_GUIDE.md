@@ -5,7 +5,7 @@ A practical, human-readable guide to building, developing, flashing, setting up,
 > [!NOTE]
 > **Project Status — Living Document**
 >
-> Hardware design, wiring diagrams, feature specifications (`001`–`005`), **both build toolchains**, quality guards (`clang-format`, `cppcheck`, ASan/UBSan/LSan), Wi-Fi provisioning + WebUI shell, GitHub Releases OTA updates, and GitHub Actions PR reporting are in place. ANT+ HR and AC TRIAC fan control firmware come next, so those sections reflect the approved target behavior and are clearly labeled *(Planned)*. Per [`AGENTS.md`](../AGENTS.md), **this guide is updated on every change/PR**.
+> Hardware design, wiring diagrams, feature specifications (`001`–`006`), **both build toolchains**, quality guards (`clang-format`, `cppcheck`, ASan/UBSan/LSan), Wi-Fi provisioning + WebUI shell, GitHub Releases OTA updates, and GitHub Actions PR reporting are in place. ANT+ HR, AC TRIAC fan control, and lid-mounted `1.28" GC9A01` TFT status display firmware come next, so those sections reflect the approved target behavior and are clearly labeled *(Planned)*. Per [`AGENTS.md`](../AGENTS.md), **this guide is updated on every change/PR**.
 
 ## Contents
 
@@ -30,6 +30,7 @@ Seeed Studio XIAO nRF52840   (dedicated ANT+ HRM receiver)
    │  3.3V UART (115200 8N1: D6 TX → GPIO2 RX, GPIO3 TX → D7 RX)
    ▼
 ESP32-C6-DevKitM-1-N4        (120s 80th-percentile smoothing, curve, Wi-Fi WebUI, NVS)
+   ├── 3.3V SPI2 (GPIO18–22) ──► 1.28" Round GC9A01 IPS TFT (240×240, lid status display)
    │  3.3V Logic (Z-C on GPIO6, PSM on GPIO7)
    ▼
 1ch AC TRIAC Dimmer (1001-0001)   (opto-isolated leading-edge phase-cut)
@@ -64,9 +65,9 @@ For exact pin tables, complete BOM quantities, and the full multimeter commissio
 
 | Category | Parts |
 | --- | --- |
-| **Core Boards & Modules** | `Seeed Studio XIAO nRF52840` (no headers), `ESP32-C6-DevKitM-1-N4`, `Mean Well IRM-05-5` (85–305V AC → 5V DC / 1 A), `1ch AC TRIAC Dimmer (1001-0001)` (`Z-C` + `PSM`), `UP 1160EP2` double-sided perfboard (160×100 mm) |
-| **Safety & Enclosure** | Inline `T2A 250V` slow-blow 5×20 mm fuse + enclosed holder, 3× `WAGO 221-413` lever connectors (+ ferrules for stranded wire), optional `S10K275`/`S10K300` MOV surge clamp, insulated flame-retardant IP20+ enclosure, 2× cable glands, nylon M3 standoffs |
-| **Socketing & Extras** | 2.54 mm female pin headers for `ESP32-C6` (`J1`/`J3`), 2.54 mm `1×7` male **and** female headers (2 pairs) for `XIAO nRF52840`, optional `100 µF` + `100 nF` decoupling caps on the 5V DC rail |
+| **Core Boards & Modules** | `Seeed Studio XIAO nRF52840` (no headers), `ESP32-C6-DevKitM-1-N4`, `Mean Well IRM-05-5` (85–305V AC → 5V DC / 1 A), `1ch AC TRIAC Dimmer (1001-0001)` (`Z-C` + `PSM`), `1.28" Round GC9A01 IPS TFT` (240×240, 7-pin SPI, no `BLK`), `UP 1160EP2` double-sided perfboard (160×100 mm) |
+| **Safety & Enclosure** | Inline `T2A 250V` slow-blow 5×20 mm fuse + enclosed holder, 3× `WAGO 221-413` lever connectors (+ ferrules for stranded wire), optional `S10K275`/`S10K300` MOV surge clamp, insulated flame-retardant IP20+ enclosure, 2× cable glands, nylon M3 standoffs, nylon M2/M2.5 standoffs + insulating backing for TFT |
+| **Socketing & Extras** | 2.54 mm female pin headers for `ESP32-C6` (`J1`/`J3`), 2.54 mm `1×7` male **and** female headers (2 pairs) for `XIAO nRF52840`, 7-pin detachable Dupont/JST-PH cable for TFT, optional `100 µF` + `100 nF` decoupling caps on the 5V DC rail |
 
 ### Wiring Schematic & Physical Layout
 
@@ -93,9 +94,15 @@ For exact pin tables, complete BOM quantities, and the full multimeter commissio
      - `ESP32-C6 J1-1 (3V3)` → Dimmer `VCC` (**NOT 5V!**)
      - Dimmer `Z-C` → `ESP32-C6 J1-10 (GPIO6)` (zero-cross interrupt)
      - `ESP32-C6 J1-11 (GPIO7)` → Dimmer `PSM` (TRIAC gate trigger)
+   - **`1.28" GC9A01` TFT status display (strictly 3.3V logic, detachable 7-pin cable):**
+     - `ESP32-C6 J1-1 (3V3)` → TFT `VCC` (default; only use `+5V` after verifying SPI pins stay ≤ 3.3V)
+     - `ESP32-C6 J3-1` or `J3-12 (GND)` → TFT `GND`
+     - `ESP32-C6 J3-9 (GPIO18)` → `SCL`, `J3-8 (GPIO19)` → `SDA`, `J3-7 (GPIO20)` → `DC`, `J3-6 (GPIO21)` → `CS`, `J3-5 (GPIO22)` → `RST`
+     - `J3-4 (GPIO23)` stays free (reserved for an optional future backlight MOSFET switch).
    - Leave `GPIO8` (`J1-9`) untouched — it drives the onboard RGB status LED.
-3. **Wire the 230V AC mains & fan load off-perfboard:**
+3. **Wire the 230V AC mains & fan load off-perfboard, and mount the TFT in the lid:**
    - Mount the `1001-0001` dimmer module separately inside the enclosure on **nylon M3 standoffs** (do **not** route high-current AC fan load through the perfboard).
+   - Mount the `1.28" GC9A01` TFT in the enclosure lid **strictly over the low-voltage DC half** using **nylon M2/M2.5 standoffs** and insulating backing behind the PCB. Route its detachable 7-pin cable strictly inside the DC zone (≥ 6.4–8 mm away from all AC parts).
    - Bring the mains cord through a cable gland: **Brown (`L`)** → inline **`T2A 250V` fuse** → `WAGO L`; **Blue (`N`)** → `WAGO N`; **Green/Yellow (`PE`)** → `WAGO PE`. (Optional: place a `S10K275`/`S10K300` MOV across `WAGO L`–`N` after the fuse.)
    - Feed `IRM-05-5` (`AC/L`, `AC/N`) and Dimmer `AC-IN` (`L`, `N`) from the `WAGO` blocks.
    - Connect the outgoing fan cable through the second cable gland: Fan `L` ← Dimmer `LOAD (L)`, Fan `N` ← Dimmer `LOAD (N)`. For **Class I (Schuko)** fans, pass `PE` straight from `WAGO PE` to Fan `PE`; for **Class II (Europlug)** fans, omit `PE`.
@@ -113,7 +120,8 @@ All features are designed and documented in Markdown specs before firmware code 
 | Path | What Lives Here |
 | --- | --- |
 | `docs/USER_GUIDE.md` | This guide (kept up to date on every change) |
-| `docs/features/` | Feature specs ([`001-ant-plus-hr-receiver.md`](features/001-ant-plus-hr-receiver.md), [`002-fan-output-control.md`](features/002-fan-output-control.md), [`003-hr-control-loop-and-percentile.md`](features/003-hr-control-loop-and-percentile.md), [`004-wifi-config-and-webui.md`](features/004-wifi-config-and-webui.md), [`005-ota-firmware-updates.md`](features/005-ota-firmware-updates.md)) |
+| `docs/features/` | Feature specs ([`001-ant-plus-hr-receiver.md`](features/001-ant-plus-hr-receiver.md), [`002-fan-output-control.md`](features/002-fan-output-control.md), [`003-hr-control-loop-and-percentile.md`](features/003-hr-control-loop-and-percentile.md), [`004-wifi-config-and-webui.md`](features/004-wifi-config-and-webui.md), [`005-ota-firmware-updates.md`](features/005-ota-firmware-updates.md), [`006-tft-status-display.md`](features/006-tft-status-display.md)) |
+| `docs/adr/` | Architecture Decision Records ([`README.md`](adr/README.md): [`0001`](adr/0001-gc9a01-tile-renderer-and-native-spi2-driver.md)–[`0003`](adr/0003-gc9a01-wiring-and-enclosure-safety-isolation.md)) |
 | `docs/hardware/` | Detailed wiring guide, BOM, and exact SVG schematic / enclosure layout |
 | `docs/opendraft-features.md` | Comparison against the Go sister project `opendraft` |
 | `AGENTS.md` | Engineering conventions, embedded C++ guidelines & commit rules |
@@ -261,7 +269,7 @@ Every pull request triggers `.github/workflows/ci.yml` (`lint`, `webui`, `esp32-
 
 ## Part 3 — First-Time Setup & Using `opendraft-esp32`
 
-> *Sections 1 (Wi-Fi Provisioning & WebUI Shell) and 2 (OTA Firmware Updates) are **Implemented**. Sections 3–5 (ANT+ HR & AC TRIAC Fan Control) describe the planned target behavior from specs [`001`](features/001-ant-plus-hr-receiver.md)–[`003`](features/003-hr-control-loop-and-percentile.md).*
+> *Sections 1 (Wi-Fi Provisioning & WebUI Shell) and 2 (OTA Firmware Updates) are **Implemented**. Sections 3–6 (ANT+ HR, AC TRIAC Fan Control & TFT Status Display) describe the planned target behavior from specs [`001`](features/001-ant-plus-hr-receiver.md)–[`003`](features/003-hr-control-loop-and-percentile.md) and [`006`](features/006-tft-status-display.md).*
 
 ### 1. First Boot & Wi-Fi Setup *(Implemented)*
 
@@ -337,6 +345,19 @@ All settings (`MinHR`, `MaxHR`, `MinSpeed`, `MaxSpeed`, `WindowSeconds`, `Percen
 | `POST /api/speed` | Set manual speed (`0–100%`) |
 | `POST /api/curve` | Update and persist HR curve & window settings |
 
+### 6. On-Enclosure TFT Status Display *(Planned)*
+
+The optional lid-mounted **`1.28" round 240×240 IPS TFT` (`GC9A01`)** shows an at-a-glance workout display using **270° open-bottom Sport Arc Gauges**:
+
+- **Swapping 2-view carousel (default `4s`):**
+  - **View 1 (`HR`):** Big **live instantaneous BPM**, curve-derived colored arc (**cyan** `< MinHR`, **green** lower ramp, **amber** upper ramp, **red** `≥ MaxHR`), a **small white arc dot** showing the 120s 80th-percentile smoothed HR driving the fan, and a compact **`FAN xx%`** pill in the bottom opening.
+  - **View 2 (`FAN`):** Big **fan speed `%`** with a cool-blue → cyan → teal arc (`0–100%`), mode badge (`AUTO`/`MANUAL`), and a compact **`xxx BPM`** pill below.
+  - **`MANUAL` + no HR strap:** Stays pinned on **View 2 (`FAN` + `NO HR` pill)** and resumes swapping automatically once an ANT+ strap locks.
+- **Full-screen priority overlays:** **OTA Flashing** (`xx%` progress ring + `DO NOT UNPLUG`), **Boot Splash** (`opendraft` + version), **Wi-Fi AP Setup** (`SSID` + `192.168.4.1`), **`STOPPED` Standby** (still showing live BPM), and **Idle Sleep**.
+- **WebUI / NVS settings (`od_disp`, `GET`/`POST /api/display`):** Configure `swapIntervalSec` (`0` = pin view, `2–30s`, default `4`), `pinnedView` (`hr`/`fan`), `rotation` (`0°`/`90°`/`180°`/`270°` for flexible lid mounting), and `idleSleepSec` (default `300s`, `0` = off). Holding `BOOT` (`GPIO9`) for 5s resets only Wi-Fi (`od_wifi`), keeping `od_disp` intact.
+- **Lightweight & safe rendering:** Pure C++17 `240 × 16 px` band renderer (`7.68 KB` DMA buffer, zero heap, zero third-party GFX libs) over native ESP-IDF `SPI2` so Wi-Fi/OTA memory and AC TRIAC timing stay unaffected (see [ADR-0001](adr/0001-gc9a01-tile-renderer-and-native-spi2-driver.md)–[0003](adr/0003-gc9a01-wiring-and-enclosure-safety-isolation.md)).
+- **Backlight behavior (7-pin breakout):** Because the 7-pin module has no `BLK` pin, its backlight LEDs stay lit whenever `VCC` is powered (idle sleep only blanks pixels via `DISPOFF`/`SLPIN`). Free pin `GPIO23` (`J3-4`) is reserved if you later add a MOSFET power switch.
+
 ---
 
 ## Part 4 — Troubleshooting Quick Reference
@@ -357,5 +378,6 @@ All settings (`MinHR`, `MaxHR`, `MinSpeed`, `MaxSpeed`, `WindowSeconds`, `Percen
 - [README.md](../README.md) — Project overview & safety notice
 - [AGENTS.md](../AGENTS.md) — Contributor & AI agent workflow conventions
 - [Hardware & Wiring Guide](hardware/esp32-c6-ac-dimmer-wiring.md) — Authoritative BOM, pin tables, clearances & commissioning checklist
-- [Feature Specifications](features/README.md) — Detailed specs for features `001`–`005`
+- [Feature Specifications](features/README.md) — Detailed specs for features `001`–`006`
+- [Architecture Decision Records](adr/README.md) — ADRs `0001`–`0003` (display renderer, UI, and wiring safety)
 - [opendraft Feature Reference](opendraft-features.md) — Mapping from the Go `opendraft` sister project
