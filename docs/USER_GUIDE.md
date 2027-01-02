@@ -60,7 +60,7 @@ Everything stays on your local network with zero cloud dependencies. Power comes
 
 ## Part 1 — Initial Hardware Assembly & Wiring
 
-For exact pin tables, complete BOM quantities, and the full multimeter commissioning checklist, see the dedicated **[Hardware & Wiring Guide](hardware/esp32-c6-ac-dimmer-wiring.md)**.
+For exact pin tables, complete BOM quantities, and the full multimeter commissioning checklist, see the dedicated **[Hardware & Wiring Guide](hardware/esp32-c6-ac-dimmer-wiring.md)**. *(Prefer a fabricated PCB instead of hand-wiring the perfboard? See the optional ERC/DRC-verified **`100 × 80 mm` KiCad carrier PCB** + JLCPCB files in [`hardware/pcb/`](../hardware/pcb/README.md).)*
 
 ### What You Need
 
@@ -122,7 +122,8 @@ All features are designed and documented in Markdown specs before firmware code 
 | --- | --- |
 | `docs/USER_GUIDE.md` | This guide (kept up to date on every change) |
 | `docs/features/` | Feature specs ([`001-ant-plus-hr-receiver.md`](features/001-ant-plus-hr-receiver.md), [`002-fan-output-control.md`](features/002-fan-output-control.md), [`003-hr-control-loop-and-percentile.md`](features/003-hr-control-loop-and-percentile.md), [`004-wifi-config-and-webui.md`](features/004-wifi-config-and-webui.md), [`005-ota-firmware-updates.md`](features/005-ota-firmware-updates.md), [`006-tft-status-display.md`](features/006-tft-status-display.md)) |
-| `docs/adr/` | Architecture Decision Records ([`README.md`](adr/README.md): [`0001`](adr/0001-gc9a01-tile-renderer-and-native-spi2-driver.md)–[`0003`](adr/0003-gc9a01-wiring-and-enclosure-safety-isolation.md)) |
+| `docs/adr/` | Architecture Decision Records ([`README.md`](adr/README.md): [`0001`](adr/0001-gc9a01-tile-renderer-and-native-spi2-driver.md)–[`0004`](adr/0004-custom-carrier-pcb-100x80mm.md)) |
+| `hardware/pcb/` | Optional `100 × 80 mm` KiCad 10 carrier PCB, generator script, Gerbers ZIP & JLCPCB BOM/CPL |
 | `docs/hardware/` | Detailed wiring guide, BOM, and exact SVG schematic / enclosure layout |
 | `docs/opendraft-features.md` | Comparison against the Go sister project `opendraft` |
 | `AGENTS.md` | Engineering conventions, embedded C++ guidelines & commit rules |
@@ -380,5 +381,6 @@ The optional lid-mounted **`1.28" round 240×240 IPS TFT` (`GC9A01`)** shows an 
 - [AGENTS.md](../AGENTS.md) — Contributor & AI agent workflow conventions
 - [Hardware & Wiring Guide](hardware/esp32-c6-ac-dimmer-wiring.md) — Authoritative BOM, pin tables, clearances & commissioning checklist
 - [Feature Specifications](features/README.md) — Detailed specs for features `001`–`006`
-- [Architecture Decision Records](adr/README.md) — ADRs `0001`–`0003` (display renderer, UI, and wiring safety)
+- [Architecture Decision Records](adr/README.md) — ADRs `0001`–`0004` (display renderer, UI, wiring safety & carrier PCB)
+- [Carrier PCB (`100 × 80 mm`)](../hardware/pcb/README.md) — KiCad 10 project & JLCPCB fabrication files
 - [opendraft Feature Reference](opendraft-features.md) — Mapping from the Go `opendraft` sister project

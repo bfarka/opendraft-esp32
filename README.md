@@ -32,7 +32,8 @@ make check   # lint + host unit tests + coverage + build both MCUs
 - **[Hardware & Wiring Guide](docs/hardware/esp32-c6-ac-dimmer-wiring.md)** — Reference BOM, safety guidelines, exact SVG schematic, physical layout, and commissioning checklist for `ESP32-C6-DevKitM-1-N4` + `XIAO nRF52840` + `IRM-05-5` + `1ch AC TRIAC Dimmer (1001-0001)` + `RC Snubber` + `1.28" GC9A01 TFT`.
 - **[opendraft Feature Reference](docs/opendraft-features.md)** — Consolidated overview of all features in the Go `opendraft` sister project and how they map to ESP32.
 - **[Feature Specifications](docs/features/README.md)** — All features are specified in `docs/features/` before implementation.
-- **[Architecture Decision Records](docs/adr/README.md)** — Accepted technical & hardware ADRs (`0001`–`0003`).
+- **[Architecture Decision Records](docs/adr/README.md)** — Accepted technical & hardware ADRs (`0001`–`0004`).
+- **[Carrier PCB (`hardware/pcb/`)](hardware/pcb/README.md)** — Optional `100 × 80 mm` KiCad 10 carrier PCB & JLCPCB fabrication files (milled AC–DC isolation slots, RF keepouts, keyed `JST-XH` headers).
 
 ## Planned Architecture (Dual-MCU: XIAO nRF52840 + ESP32-C6)
 

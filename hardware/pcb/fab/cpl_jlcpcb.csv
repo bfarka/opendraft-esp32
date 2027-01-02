@@ -1,0 +1,10 @@
+Designator,Mid X,Mid Y,Layer,Rotation
+C1,22.50mm,68.50mm,Top,0
+C2,32.50mm,68.50mm,Top,0
+J_AC,22.80mm,7.50mm,Top,180
+J_DIMMER,46.00mm,9.00mm,Top,0
+J_TFT,70.00mm,9.00mm,Top,0
+J_ESP_L,71.50mm,62.00mm,Top,0
+J_ESP_R,94.36mm,62.00mm,Top,0
+J_XIAO_L,44.00mm,62.00mm,Top,0
+J_XIAO_R,59.24mm,62.00mm,Top,0
