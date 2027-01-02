@@ -125,6 +125,11 @@ This guide documents the reference dual-MCU hardware assembly and wiring for `op
 
 ## 4. `UP 1160EP2` Perfboard Layout & Clearance Guidelines
 
+> [!TIP]
+> **Optional Custom Carrier PCB (`100 × 80 mm`, KiCad / JLCPCB)**
+>
+> Instead of hand-wiring the `UP 1160EP2` (`160 × 100 mm`) perfboard and scraping copper pads around the `IRM-05-5`, you can order the pre-verified 2-layer carrier PCB in [`hardware/pcb/`](../../hardware/pcb/README.md) (milled `2.0 mm` AC–DC isolation slot, copper-free RF keepouts, keyed `JST-XH` headers, and default-`3V3` TFT jumper — see [ADR-0004](../adr/0004-custom-carrier-pcb-100x80mm.md)). High-current AC fan load wiring stays off-board in both builds.
+
 1. **Keep high-current fan AC completely off the perfboard:**
    - Mount the `1001-0001` dimmer module separately on **nylon M3 standoffs** inside the enclosure.
    - Route 230V AC mains and fan load wiring directly through **5× `WAGO 221-413`** connectors (`3×` mains `L`/`N`/`PE` + `2×` load `LOAD L`/`LOAD N`) and the dimmer's screw terminals using appropriately rated insulated wire with ferrules where stranded.
@@ -166,4 +171,6 @@ Perform steps in order:
 - [ADR-0001: GC9A01 Tile Renderer & Native ESP-IDF SPI2 Driver](../adr/0001-gc9a01-tile-renderer-and-native-spi2-driver.md)
 - [ADR-0002: Swapping 270° Gauge Carousel & Priority Overlays](../adr/0002-swapping-gauge-carousel-and-priority-overlays.md)
 - [ADR-0003: 7-Pin GC9A01 Wiring & DC-Zone Enclosure Isolation](../adr/0003-gc9a01-wiring-and-enclosure-safety-isolation.md)
+- [ADR-0004: Custom `100 × 80 mm` KiCad Carrier PCB](../adr/0004-custom-carrier-pcb-100x80mm.md)
+- [Carrier PCB Ordering Guide](../../hardware/pcb/README.md)
 - [README.md](../../README.md)

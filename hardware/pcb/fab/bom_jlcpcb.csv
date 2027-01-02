@@ -1,0 +1,9 @@
+Comment,Designator,Footprint,LCSC Part #
+100uF 16V SMD Elec,C1,CP_Elec_6.3x5.4,C393789
+100nF 50V 0805 X7R,C2,C_0805_2012Metric,C49678
+KF128-5.08-2P (300V AC),J_AC,"TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal",C474952
+B4B-XH-A 4P 2.5mm Vert,J_DIMMER,JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical,C144395
+B7B-XH-A 7P 2.5mm Vert,J_TFT,JST_XH_B7B-XH-A_1x07_P2.50mm_Vertical,C157916
+2.54mm 1x15 Female Socket (verify stock),"J_ESP_L,J_ESP_R",PinSocket_1x15_P2.54mm_Vertical,
+2.54mm 1x07 Female Socket (verify stock),"J_XIAO_L,J_XIAO_R",PinSocket_1x07_P2.54mm_Vertical,
+Mean Well IRM-05-5 (DNP - hand solder),PS1,Converter_ACDC_MeanWell_IRM-05-xx_THT,
